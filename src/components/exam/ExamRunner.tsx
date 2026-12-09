@@ -40,16 +40,29 @@ export function ExamRunner({
   const [noteOpen, setNoteOpen] = useState(false);
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
   const [exhibitWidthPct, setExhibitWidthPct] = useState(42);
+  const [clock, setClock] = useState(() => ({
+    elapsedSeconds: session.elapsedSeconds,
+    remainingSeconds: session.remainingSeconds,
+  }));
 
   const splitContainerRef = useRef<HTMLDivElement>(null);
   const sessionRef = useRef(session);
   sessionRef.current = session;
+  const clockRef = useRef(clock);
+  clockRef.current = clock;
 
   const finishedRef = useRef(false);
   const onUpdateRef = useRef(onUpdateSession);
   onUpdateRef.current = onUpdateSession;
   const onFinishRef = useRef(onFinishExam);
   onFinishRef.current = onFinishExam;
+
+  useEffect(() => {
+    setClock({
+      elapsedSeconds: session.elapsedSeconds,
+      remainingSeconds: session.remainingSeconds,
+    });
+  }, [session.sessionId]);
 
   const questions = session.deck.questions;
   const safeIndex = Math.min(Math.max(0, session.currentIndex), Math.max(0, questions.length - 1));
@@ -58,41 +71,62 @@ export function ExamRunner({
   const triggerFinish = useCallback((targetSession: ActiveExamSession) => {
     if (finishedRef.current) return;
     finishedRef.current = true;
+    const latestSession: ActiveExamSession = {
+      ...targetSession,
+      elapsedSeconds: clockRef.current.elapsedSeconds,
+      remainingSeconds: clockRef.current.remainingSeconds,
+    };
     const result = gradeExam(
-      targetSession.deck,
-      targetSession.answers,
-      targetSession.elapsedSeconds,
-      targetSession.mode,
-      targetSession.startedAt,
+      latestSession.deck,
+      latestSession.answers,
+      latestSession.elapsedSeconds,
+      latestSession.mode,
+      latestSession.startedAt,
     );
-    onFinishRef.current(result, targetSession);
+    onFinishRef.current(result, latestSession);
   }, []);
 
-  // 1-second continuous timer (keeps ticking in both 'exam' and 'summary' views)
+  // 1-second continuous local clock; throttles parent/localStorage sync to every 5s
+  // to avoid serializing the full deck on every second while the user types in modals.
   useEffect(() => {
     finishedRef.current = false;
+    let tickCount = 0;
     const timerId = window.setInterval(() => {
       if (finishedRef.current) return;
       const cur = sessionRef.current;
-      const nextElapsed = cur.elapsedSeconds + 1;
+      const prevClock = clockRef.current;
+      const nextElapsed = prevClock.elapsedSeconds + 1;
       const nextRemaining =
-        cur.mode === 'testing' ? Math.max(0, cur.remainingSeconds - 1) : cur.remainingSeconds;
+        cur.mode === 'testing' ? Math.max(0, prevClock.remainingSeconds - 1) : prevClock.remainingSeconds;
 
-      const updated: ActiveExamSession = {
-        ...cur,
-        elapsedSeconds: nextElapsed,
-        remainingSeconds: nextRemaining,
-        lastSavedAt: new Date().toISOString(),
-      };
-      sessionRef.current = updated;
+      const nextClock = { elapsedSeconds: nextElapsed, remainingSeconds: nextRemaining };
+      clockRef.current = nextClock;
+      setClock(nextClock);
+      tickCount += 1;
 
       if (cur.mode === 'testing' && nextRemaining <= 0) {
-        onUpdateRef.current(updated);
-        triggerFinish(updated);
+        const finalSnapshot: ActiveExamSession = {
+          ...cur,
+          elapsedSeconds: nextElapsed,
+          remainingSeconds: nextRemaining,
+          lastSavedAt: new Date().toISOString(),
+        };
+        sessionRef.current = finalSnapshot;
+        onUpdateRef.current(finalSnapshot);
+        triggerFinish(finalSnapshot);
         return;
       }
 
-      onUpdateRef.current(updated);
+      if (tickCount % 5 === 0) {
+        const synced: ActiveExamSession = {
+          ...cur,
+          elapsedSeconds: nextElapsed,
+          remainingSeconds: nextRemaining,
+          lastSavedAt: new Date().toISOString(),
+        };
+        sessionRef.current = synced;
+        onUpdateRef.current(synced);
+      }
     }, 1000);
 
     return () => window.clearInterval(timerId);
@@ -103,6 +137,8 @@ export function ExamRunner({
     const next: ActiveExamSession = {
       ...cur,
       ...patch,
+      elapsedSeconds: clockRef.current.elapsedSeconds,
+      remainingSeconds: clockRef.current.remainingSeconds,
       lastSavedAt: new Date().toISOString(),
     };
     sessionRef.current = next;
@@ -236,10 +272,13 @@ export function ExamRunner({
         currentIndex={safeIndex}
         totalQuestions={questions.length}
         completedCount={completedCount}
-        remainingSeconds={session.remainingSeconds}
-        elapsedSeconds={session.elapsedSeconds}
+        remainingSeconds={clock.remainingSeconds}
+        elapsedSeconds={clock.elapsedSeconds}
         view={session.view}
-        onRequestExit={() => setExitConfirmOpen(true)}
+        onRequestExit={() => {
+          commitSession({});
+          setExitConfirmOpen(true);
+        }}
       />
 
       {/* Main Content: Summary or 2/3-pane Exam Workspace */}
@@ -461,12 +500,17 @@ export function ExamRunner({
       )}
 
       {/* Modals */}
-      <CalculatorModal open={calcOpen} onClose={() => setCalcOpen(false)} />
+      <CalculatorModal
+        open={calcOpen}
+        highContrast={highContrast}
+        onClose={() => setCalcOpen(false)}
+      />
       <QuestionNotePopover
         open={noteOpen}
         questionId={currentQuestion.id}
         questionNumber={safeIndex + 1}
         initialNote={currentNote}
+        highContrast={highContrast}
         onSave={onSaveNote}
         onClose={() => setNoteOpen(false)}
       />

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search,
   Play,
@@ -17,6 +17,7 @@ import {
   FolderOpen,
   Code2,
   Wand2,
+  X,
 } from 'lucide-react';
 import type {
   ExamAttemptResult,
@@ -27,6 +28,7 @@ import type {
   WrongBankEntry,
 } from '../../types/exam';
 import { MAX_QUESTIONS_PER_DECK, validateExamDeck } from '../../engine/validator';
+import { NumericInput } from '../common/NumericInput';
 import { SYLLABUS_TRACKS } from '../../data/syllabus';
 import {
   JSON_SCHEMA_TEMPLATE_SNIPPET,
@@ -124,11 +126,12 @@ export function DecksAndImportView({
     });
   }, [decks, searchQuery, trackFilter]);
 
-  // Tab 2 live validation
+  // Tab 2 live validation (deferred so rapid typing/pasting never stutters)
+  const deferredImportRaw = useDeferredValue(importRaw);
   const importValidation = useMemo(() => {
-    if (!importRaw.trim()) return null;
-    return validateExamDeck(importRaw);
-  }, [importRaw]);
+    if (!deferredImportRaw.trim()) return null;
+    return validateExamDeck(deferredImportRaw);
+  }, [deferredImportRaw]);
 
   const importPreviewStats = useMemo(() => {
     if (!importValidation?.valid || !importValidation.deck) return null;
@@ -150,6 +153,7 @@ export function DecksAndImportView({
     [promptTrack],
   );
 
+  const deferredTitleHint = useDeferredValue(titleHint);
   const generatedPrompt = useMemo(() => {
     return buildGeminiCanvasPrompt({
       track: promptTrack,
@@ -160,7 +164,7 @@ export function DecksAndImportView({
         Math.min(MAX_QUESTIONS_PER_DECK, questionCount),
       ),
       language,
-      titleHint: titleHint.trim() || undefined,
+      titleHint: deferredTitleHint.trim() || undefined,
       includeTypes:
         includeTypes.length > 0 ? includeTypes : [...ALL_QUESTION_TYPES],
     });
@@ -170,7 +174,7 @@ export function DecksAndImportView({
     selectedObjectives,
     questionCount,
     language,
-    titleHint,
+    deferredTitleHint,
     includeTypes,
   ]);
 
@@ -342,14 +346,25 @@ export function DecksAndImportView({
           {/* Search + Filter */}
           <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="relative flex-1 max-w-md">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Tìm theo tên bộ đề hoặc mô tả..."
-                className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                aria-label="Tìm theo tên bộ đề hoặc mô tả"
+                className="w-full min-h-[40px] pl-9 pr-9 py-2 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Xóa từ khóa tìm kiếm"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
@@ -681,7 +696,7 @@ export function DecksAndImportView({
                 rows={16}
                 spellCheck={false}
                 placeholder={`Dán nguyên văn output từ Gemini Canvas vào đây, ví dụ:\n\`\`\`json\n{\n  "title": "Đề luyện Gen AI - Domain 1 & 2",\n  "track": "GEN_AI",\n  "language": "vi",\n  "durationMinutes": 50,\n  "passScore": 700,\n  "questions": [ ... ]\n}\n\`\`\``}
-                className="w-full p-4 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white font-mono text-xs leading-relaxed text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full p-4 rounded-xl border border-slate-300 bg-white font-mono text-[13px] leading-relaxed text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
           </div>
@@ -867,22 +882,18 @@ export function DecksAndImportView({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label
+                  htmlFor="prompt-question-count"
+                  className="block text-xs font-semibold text-slate-700 mb-1"
+                >
                   Số câu hỏi (1–100)
                 </label>
-                <input
-                  type="number"
+                <NumericInput
+                  id="prompt-question-count"
                   min={1}
                   max={MAX_QUESTIONS_PER_DECK}
                   value={questionCount}
-                  onChange={(e) => {
-                    const n = Number(e.target.value);
-                    if (Number.isNaN(n)) return;
-                    setQuestionCount(
-                      Math.max(1, Math.min(MAX_QUESTIONS_PER_DECK, n)),
-                    );
-                  }}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  onChange={setQuestionCount}
                 />
               </div>
 
@@ -906,16 +917,32 @@ export function DecksAndImportView({
 
             {/* Optional Title Hint */}
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label
+                htmlFor="prompt-title-hint"
+                className="block text-xs font-semibold text-slate-700 mb-1"
+              >
                 Gợi ý tên bộ đề (tuỳ chọn)
               </label>
-              <input
-                type="text"
-                value={titleHint}
-                onChange={(e) => setTitleHint(e.target.value)}
-                placeholder="VD: Ôn tập Domain 4 ITS-307 & Confusion Matrix"
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
+              <div className="relative">
+                <input
+                  id="prompt-title-hint"
+                  type="text"
+                  value={titleHint}
+                  onChange={(e) => setTitleHint(e.target.value)}
+                  placeholder="VD: Ôn tập Domain 4 ITS-307 & Confusion Matrix"
+                  className="w-full min-h-[40px] pl-3 pr-9 py-2 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                {titleHint && (
+                  <button
+                    type="button"
+                    onClick={() => setTitleHint('')}
+                    aria-label="Xóa gợi ý tên bộ đề"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Question Types */}
@@ -1055,7 +1082,7 @@ export function DecksAndImportView({
                 readOnly
                 value={generatedPrompt}
                 rows={16}
-                className="w-full p-3.5 rounded-xl border border-slate-200 bg-slate-50 font-mono text-[11px] leading-relaxed text-slate-800 focus:outline-none"
+                className="w-full p-3.5 rounded-xl border border-slate-300 bg-white font-mono text-xs leading-relaxed text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 aria-label="Prompt sinh đề cho Gemini Web"
               />
 

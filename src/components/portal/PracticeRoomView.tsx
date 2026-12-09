@@ -16,6 +16,7 @@ import type {
   WrongBankEntry,
 } from '../../types/exam';
 import { SYLLABUS_TRACKS } from '../../data/syllabus';
+import { NumericInput } from '../common/NumericInput';
 import {
   TRACK_META,
   collectQuestionsByTrack,
@@ -246,38 +247,34 @@ export function PracticeRoomView({
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end pt-1">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label
+              htmlFor="practice-mix-count"
+              className="block text-xs font-semibold text-slate-700 mb-1"
+            >
               Số câu muốn rút (1–100)
             </label>
-            <input
-              type="number"
+            <NumericInput
+              id="practice-mix-count"
               min={1}
               max={100}
               value={mixCount}
-              onChange={(e) => {
-                const n = Number(e.target.value);
-                if (Number.isNaN(n)) return;
-                setMixCount(Math.max(1, Math.min(100, n)));
-              }}
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-500"
+              onChange={setMixCount}
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label
+              htmlFor="practice-mix-duration"
+              className="block text-xs font-semibold text-slate-700 mb-1"
+            >
               Thời gian Testing (phút)
             </label>
-            <input
-              type="number"
+            <NumericInput
+              id="practice-mix-duration"
               min={5}
               max={180}
               value={mixDuration}
-              onChange={(e) => {
-                const n = Number(e.target.value);
-                if (Number.isNaN(n)) return;
-                setMixDuration(Math.max(5, Math.min(180, n)));
-              }}
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-500"
+              onChange={setMixDuration}
             />
           </div>
 

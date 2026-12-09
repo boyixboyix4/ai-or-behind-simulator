@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import {
   X,
   Save,
@@ -30,10 +30,11 @@ export function InlineDeckEditorModal({
     setRawText(JSON.stringify(deck, null, 2));
   }, [deck]);
 
+  const deferredRawText = useDeferredValue(rawText);
   const validation = useMemo(() => {
-    if (!rawText.trim()) return null;
-    return validateExamDeck(rawText);
-  }, [rawText]);
+    if (!deferredRawText.trim()) return null;
+    return validateExamDeck(deferredRawText);
+  }, [deferredRawText]);
 
   if (!isOpen || !deck) return null;
 
@@ -115,7 +116,7 @@ export function InlineDeckEditorModal({
               value={rawText}
               onChange={(e) => setRawText(e.target.value)}
               spellCheck={false}
-              className="w-full h-full flex-1 p-4 font-mono text-xs leading-relaxed text-slate-800 bg-slate-50/40 focus:outline-none focus:bg-white resize-none"
+              className="w-full h-full flex-1 p-4 font-mono text-[13px] leading-relaxed text-slate-900 bg-white focus:outline-none resize-none"
               aria-label="Nội dung JSON bộ đề"
             />
           </div>

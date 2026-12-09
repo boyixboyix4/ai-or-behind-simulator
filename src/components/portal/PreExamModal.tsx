@@ -9,6 +9,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import type { ExamDeck, ExamMode } from '../../types/exam';
+import { NumericInput } from '../common/NumericInput';
 import { TRACK_META } from './portalUtils';
 
 export interface StartExamOptions {
@@ -162,18 +163,13 @@ export function PreExamModal({
               >
                 Số lượng câu hỏi (tối đa {maxQuestions} câu)
               </label>
-              <input
+              <NumericInput
                 id="pre-exam-qcount"
-                type="number"
                 min={1}
                 max={maxQuestions}
                 value={questionCount}
-                onChange={(e) => {
-                  const val = Number(e.target.value);
-                  if (Number.isNaN(val)) return;
-                  setQuestionCount(Math.max(1, Math.min(maxQuestions, val)));
-                }}
-                className="mt-2 w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-500"
+                onChange={setQuestionCount}
+                className="mt-2"
               />
             </div>
 
@@ -189,19 +185,14 @@ export function PreExamModal({
                   </span>
                 )}
               </label>
-              <input
+              <NumericInput
                 id="pre-exam-duration"
-                type="number"
                 min={1}
                 max={180}
                 value={durationMinutes}
                 disabled={mode === 'training'}
-                onChange={(e) => {
-                  const val = Number(e.target.value);
-                  if (Number.isNaN(val)) return;
-                  setDurationMinutes(Math.max(1, Math.min(180, val)));
-                }}
-                className="mt-2 w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-900 tabular-nums disabled:bg-slate-100 disabled:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                onChange={setDurationMinutes}
+                className="mt-2"
               />
             </div>
           </div>

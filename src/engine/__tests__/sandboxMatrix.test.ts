@@ -3,20 +3,34 @@ import type { ExamDeck, ExamQuestion } from '../../types/exam';
 import {
   addDeckBlock,
   addSingleQuestion,
+  assignItemToGroup,
+  autoGroupItemsBy,
   buildAssembledDeck,
   createEmptySandboxState,
+  createQuestionGroup,
   deduplicateItems,
   detectDuplicateItemUids,
+  getSandboxUnits,
   inferSandboxTrack,
   moveItemGlobally,
+  moveTopLevelUnit,
   regroupItemsByBlocks,
   removeDeckBlock,
   removeItem,
+  removeItemFromGroup,
+  renameQuestionGroup,
   reorderBlocks,
   reorderItemInBlock,
+  reorderItemInGroup,
   rerollSandboxCombination,
+  shuffleAllFlat,
   shuffleAllItems,
+  shuffleBlocksOrder,
+  shuffleItemsInGroup,
+  shufflePreservingGroups,
+  toggleGroupCollapsed,
   trimItemsToLimit,
+  ungroupQuestions,
   updateBlockSelection,
 } from '../sandboxMatrix';
 import { MAX_QUESTIONS_PER_DECK } from '../validator';
@@ -321,5 +335,170 @@ describe('Matrix Sandbox 2-layer continuous assembly engine', () => {
 
     clearSandboxDraft();
     expect(getSandboxDraft()).toBeNull();
+  });
+
+  it('backfills empty groups array when loading a legacy draft from localStorage', () => {
+    localStorage.setItem(
+      'ai_or_behind_v1_sandbox_draft',
+      JSON.stringify({
+        blocks: [],
+        items: [],
+        hasCrossBlockOrder: false,
+        title: 'Legacy',
+        description: '',
+        track: 'AUTO',
+        durationMinutes: 50,
+        passScore: 700,
+      }),
+    );
+    const loaded = getSandboxDraft();
+    expect(loaded).not.toBeNull();
+    expect(loaded?.groups).toEqual([]);
+  });
+
+  it('shuffles Outer block order while respecting 2-layer priority', () => {
+    const deckA = makeDeck('deck-a', 'Piece A', 'GEN_AI', ['A1', 'A2']);
+    const deckB = makeDeck('deck-b', 'Piece B', 'GEN_AI', ['B1', 'B2']);
+
+    let state = createEmptySandboxState();
+    state = addDeckBlock(state, deckA);
+    state = addDeckBlock(state, deckB);
+
+    // Without cross-block customization, shuffling Outer blocks carries their items
+    state = shuffleBlocksOrder(state);
+    expect(state.blocks.map((b) => b.sourceDeckId)).toEqual(['deck-b', 'deck-a']);
+    expect(state.items.map((it) => it.question.prompt)).toEqual([
+      'B1',
+      'B2',
+      'A1',
+      'A2',
+    ]);
+
+    // With cross-block customization, shuffling Outer blocks leaves Inner order intact
+    state = moveItemGlobally(state, 3, 0); // moves A2 to front
+    expect(state.hasCrossBlockOrder).toBe(true);
+    const frozenPrompts = state.items.map((it) => it.question.prompt);
+    state = shuffleBlocksOrder(state);
+    expect(state.blocks.map((b) => b.sourceDeckId)).toEqual(['deck-a', 'deck-b']);
+    expect(state.items.map((it) => it.question.prompt)).toEqual(frozenPrompts);
+  });
+
+  it('creates, renames, collapses, moves, reorders inside, and ungroups question groups', () => {
+    const deckA = makeDeck('deck-a', 'Piece A', 'GEN_AI', ['A1', 'A2', 'A3']);
+    const deckB = makeDeck('deck-b', 'Piece B', 'ITS_AI', ['B1', 'B2']);
+
+    let state = createEmptySandboxState();
+    state = addDeckBlock(state, deckA);
+    state = addDeckBlock(state, deckB);
+
+    // Group A1 and B1 together
+    const a1Uid = state.items[0].uid;
+    const b1Uid = state.items[3].uid;
+    state = createQuestionGroup(state, [a1Uid, b1Uid], 'Cụm mở đầu');
+    expect(state.groups).toHaveLength(1);
+    const grpId = state.groups[0].groupId;
+
+    // Units: [Group(A1, B1), single(A2), single(A3), single(B2)]
+    let units = getSandboxUnits(state);
+    expect(units).toHaveLength(4);
+    expect(units[0].kind).toBe('group');
+    if (units[0].kind === 'group') {
+      expect(units[0].items.map((i) => i.question.prompt)).toEqual(['A1', 'B1']);
+    }
+
+    // Rename & toggle collapsed
+    state = renameQuestionGroup(state, grpId, 'Nhóm VIP');
+    expect(state.groups[0].name).toBe('Nhóm VIP');
+    state = toggleGroupCollapsed(state, grpId);
+    expect(state.groups[0].collapsed).toBe(true);
+
+    // Reorder inside group (swap A1 & B1)
+    state = reorderItemInGroup(state, grpId, 0, 1);
+    expect(state.items.slice(0, 2).map((i) => i.question.prompt)).toEqual([
+      'B1',
+      'A1',
+    ]);
+
+    // Move entire group unit to the end (unitIdx 0 -> 3)
+    state = moveTopLevelUnit(state, 0, 3);
+    expect(state.items.map((i) => i.question.prompt)).toEqual([
+      'A2',
+      'A3',
+      'B2',
+      'B1',
+      'A1',
+    ]);
+
+    // Assign A2 into the group & detach B1 out of the group
+    const a2Uid = state.items[0].uid;
+    state = assignItemToGroup(state, a2Uid, grpId);
+    units = getSandboxUnits(state);
+    expect(units.find((u) => u.kind === 'group')?.kind).toBe('group');
+    const grpUnit = units.find((u) => u.kind === 'group');
+    if (grpUnit?.kind === 'group') {
+      expect(grpUnit.items.map((i) => i.question.prompt)).toEqual([
+        'B1',
+        'A1',
+        'A2',
+      ]);
+    }
+
+    state = removeItemFromGroup(state, b1Uid);
+    expect(state.items.find((i) => i.uid === b1Uid)?.groupId).toBeUndefined();
+
+    // Ungroup remaining items cleanly
+    state = ungroupQuestions(state, grpId);
+    expect(state.groups).toHaveLength(0);
+    expect(state.items.every((i) => !i.groupId)).toBe(true);
+  });
+
+  it('auto-groups by domain/type/block and compares shufflePreservingGroups vs shuffleAllFlat', () => {
+    const deckA = makeDeck('deck-a', 'Piece A', 'GEN_AI', ['A1', 'A2', 'A3']);
+    deckA.questions[1] = {
+      ...deckA.questions[1],
+      domainId: 'D2',
+      type: 'multiple_choice',
+      options: [
+        { id: 'A', text: '1' },
+        { id: 'B', text: '2' },
+        { id: 'C', text: '3' },
+      ],
+      requiredCount: 2,
+      correctOptionIds: ['A', 'B'],
+    } as ExamQuestion;
+    const deckB = makeDeck('deck-b', 'Piece B', 'ITS_AI', ['B1', 'B2']);
+    deckB.questions[0].domainId = 'D2';
+
+    let state = createEmptySandboxState();
+    state = addDeckBlock(state, deckA);
+    state = addDeckBlock(state, deckB);
+
+    // Auto-group by Domain -> D1 group & D2 group
+    state = autoGroupItemsBy(state, 'domain');
+    expect(state.groups.map((g) => g.name)).toEqual(['Domain D1', 'Domain D2']);
+
+    // Shuffle within group
+    const d1GroupId = state.groups[0].groupId;
+    state = shuffleItemsInGroup(state, d1GroupId);
+
+    // Shuffle preserving groups keeps every group contiguous (units contain 2 groups, no split)
+    state = shufflePreservingGroups(state, true);
+    const unitsAfterSafeShuffle = getSandboxUnits(state);
+    expect(unitsAfterSafeShuffle).toHaveLength(2);
+    expect(unitsAfterSafeShuffle.every((u) => u.kind === 'group')).toBe(true);
+
+    // Auto-group by type & block works cleanly too
+    state = autoGroupItemsBy(state, 'type');
+    expect(state.groups.length).toBe(2);
+    state = autoGroupItemsBy(state, 'block');
+    expect(new Set(state.groups.map((g) => g.name))).toEqual(
+      new Set(['Mảnh M1', 'Mảnh M2']),
+    );
+
+    // Shuffle all flat dissolves all groups & shuffles items
+    state = shuffleAllFlat(state);
+    expect(state.groups).toHaveLength(0);
+    expect(state.items.every((it) => !it.groupId)).toBe(true);
+    expect(state.items).toHaveLength(5);
   });
 });

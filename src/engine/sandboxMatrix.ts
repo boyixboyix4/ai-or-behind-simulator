@@ -1,5 +1,33 @@
-import type { ExamDeck, ExamQuestion, ExamTrack } from '../types/exam';
+import type { ExamDeck, ExamQuestion, ExamTrack, QuestionType } from '../types/exam';
 import { MAX_QUESTIONS_PER_DECK, validateExamDeck } from './validator';
+
+export const SHORT_TYPE_LABELS: Record<QuestionType, string> = {
+  single_choice: 'Single',
+  multiple_choice: 'Multi',
+  matrix_tf: 'T/F',
+  sequencing: 'Seq',
+  matching: 'Match',
+  hotspot_table: 'Hotspot',
+  dropdown_fill: 'Dropdown',
+};
+
+export const DIFFICULTY_META: Record<
+  'easy' | 'medium' | 'hard',
+  { label: string; badgeClass: string }
+> = {
+  easy: {
+    label: 'Dễ',
+    badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  },
+  medium: {
+    label: 'Vừa',
+    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+  },
+  hard: {
+    label: 'Khó',
+    badgeClass: 'bg-rose-50 text-rose-800 border-rose-200',
+  },
+};
 
 export interface SandboxBlockColor {
   badgeBg: string;
@@ -79,17 +107,39 @@ export interface SandboxBlock {
   expanded: boolean;
 }
 
+export interface SandboxGroup {
+  groupId: string;
+  name: string;
+  colorIndex: number;
+  collapsed: boolean;
+}
+
 export interface SandboxItem {
   uid: string;
   blockId: string;
   sourceDeckId: string;
   sourceTitle: string;
   colorIndex: number;
+  groupId?: string;
   question: ExamQuestion;
 }
 
+export type SandboxUnit =
+  | {
+      kind: 'group';
+      group: SandboxGroup;
+      items: SandboxItem[];
+      startIndex: number;
+    }
+  | {
+      kind: 'single';
+      item: SandboxItem;
+      startIndex: number;
+    };
+
 export interface SandboxDraftState {
   blocks: SandboxBlock[];
+  groups: SandboxGroup[];
   items: SandboxItem[];
   hasCrossBlockOrder: boolean;
   title: string;
@@ -179,9 +229,21 @@ export function areItemsAlignedWithBlocks(
   return true;
 }
 
+function pruneGroups(
+  groups: readonly SandboxGroup[],
+  items: readonly SandboxItem[],
+): SandboxGroup[] {
+  const activeGroupIds = new Set<string>();
+  for (const it of items) {
+    if (it.groupId) activeGroupIds.add(it.groupId);
+  }
+  return groups.filter((g) => activeGroupIds.has(g.groupId));
+}
+
 export function createEmptySandboxState(): SandboxDraftState {
   return {
     blocks: [],
+    groups: [],
     items: [],
     hasCrossBlockOrder: false,
     title: 'Bộ đề ghép từ Ma trận Sandbox',
@@ -231,6 +293,7 @@ export function removeDeckBlock(
   return {
     ...state,
     blocks: nextBlocks,
+    groups: pruneGroups(state.groups ?? [], nextItems),
     items: nextItems,
     hasCrossBlockOrder: state.hasCrossBlockOrder
       ? !areItemsAlignedWithBlocks(nextBlocks, nextItems)
@@ -512,6 +575,7 @@ export function removeItem(
   const nextItems = state.items.filter((it) => it.uid !== uid);
   return {
     ...state,
+    groups: pruneGroups(state.groups ?? [], nextItems),
     items: nextItems,
     hasCrossBlockOrder: state.hasCrossBlockOrder
       ? !areItemsAlignedWithBlocks(state.blocks, nextItems)
@@ -614,6 +678,7 @@ export function rerollSandboxCombination(
 
   return {
     ...state,
+    groups: [],
     items: nextItems,
     hasCrossBlockOrder: !areItemsAlignedWithBlocks(state.blocks, nextItems),
   };
@@ -627,6 +692,7 @@ export function trimItemsToLimit(
   const sliced = state.items.slice(0, Math.max(1, limit));
   return {
     ...state,
+    groups: pruneGroups(state.groups ?? [], sliced),
     items: sliced,
     hasCrossBlockOrder: state.hasCrossBlockOrder
       ? !areItemsAlignedWithBlocks(state.blocks, sliced)
@@ -669,10 +735,515 @@ export function deduplicateItems(state: SandboxDraftState): SandboxDraftState {
   const nextItems = state.items.filter((it) => !dupUids.has(it.uid));
   return {
     ...state,
+    groups: pruneGroups(state.groups ?? [], nextItems),
     items: nextItems,
     hasCrossBlockOrder: state.hasCrossBlockOrder
       ? !areItemsAlignedWithBlocks(state.blocks, nextItems)
       : false,
+  };
+}
+
+// ============================================================================
+// Question Grouping & Dual-Layer (Outer + Inner) Randomization
+// ============================================================================
+
+function rebuildItemsByBlockOrder(
+  blocks: readonly SandboxBlock[],
+  items: readonly SandboxItem[],
+): SandboxItem[] {
+  const byBlock = new Map<string, SandboxItem[]>();
+  for (const b of blocks) byBlock.set(b.blockId, []);
+  const orphans: SandboxItem[] = [];
+  for (const it of items) {
+    const bucket = byBlock.get(it.blockId);
+    if (bucket) bucket.push(it);
+    else orphans.push(it);
+  }
+  const result: SandboxItem[] = [];
+  for (const b of blocks) {
+    const bucket = byBlock.get(b.blockId);
+    if (bucket) result.push(...bucket);
+  }
+  result.push(...orphans);
+  return result;
+}
+
+/**
+ * Splits `state.items` into top-level render/drag units: contiguous `group` slices
+ * and standalone `single` items, preserving exact global item indices.
+ */
+export function getSandboxUnits(state: SandboxDraftState): SandboxUnit[] {
+  const groupMap = new Map<string, SandboxGroup>();
+  for (const g of state.groups ?? []) {
+    groupMap.set(g.groupId, g);
+  }
+
+  const units: SandboxUnit[] = [];
+  let idx = 0;
+
+  while (idx < state.items.length) {
+    const current = state.items[idx];
+    const gDef = current.groupId ? groupMap.get(current.groupId) : undefined;
+    if (!gDef) {
+      units.push({
+        kind: 'single',
+        item: current,
+        startIndex: idx,
+      });
+      idx += 1;
+      continue;
+    }
+
+    const groupItems: SandboxItem[] = [current];
+    let endIdx = idx + 1;
+    while (
+      endIdx < state.items.length &&
+      state.items[endIdx].groupId === gDef.groupId
+    ) {
+      groupItems.push(state.items[endIdx]);
+      endIdx += 1;
+    }
+
+    units.push({
+      kind: 'group',
+      group: gDef,
+      items: groupItems,
+      startIndex: idx,
+    });
+    idx = endIdx;
+  }
+
+  return units;
+}
+
+function flattenUnits(units: readonly SandboxUnit[]): SandboxItem[] {
+  const result: SandboxItem[] = [];
+  for (const u of units) {
+    if (u.kind === 'group') {
+      result.push(...u.items);
+    } else {
+      result.push(u.item);
+    }
+  }
+  return result;
+}
+
+/**
+ * Randomly shuffles Outer block sequence.
+ * Honors continuous 2-layer priority: if `!state.hasCrossBlockOrder`, items follow
+ * the new block order; if `state.hasCrossBlockOrder`, custom Inner order stays intact.
+ */
+export function shuffleBlocksOrder(state: SandboxDraftState): SandboxDraftState {
+  if (state.blocks.length <= 1) return state;
+  let nextBlocks = shuffleList(state.blocks);
+  if (
+    state.blocks.length >= 2 &&
+    nextBlocks.every((b, idx) => b.blockId === state.blocks[idx].blockId)
+  ) {
+    nextBlocks = [state.blocks[state.blocks.length - 1], ...state.blocks.slice(0, -1)];
+  }
+
+  if (state.hasCrossBlockOrder) {
+    return {
+      ...state,
+      blocks: nextBlocks,
+    };
+  }
+
+  const nextItems = rebuildItemsByBlockOrder(nextBlocks, state.items);
+  return {
+    ...state,
+    blocks: nextBlocks,
+    items: nextItems,
+    hasCrossBlockOrder: false,
+  };
+}
+
+/**
+ * Groups selected UIDs into one contiguous SandboxGroup positioned at the earliest
+ * selected item's slot. Any prior groups that become empty are pruned.
+ */
+export function createQuestionGroup(
+  state: SandboxDraftState,
+  uids: readonly string[],
+  customName?: string,
+): SandboxDraftState {
+  const selectedSet = new Set(uids);
+  if (selectedSet.size === 0) return state;
+
+  const existingGroups = state.groups ?? [];
+  const nextGroupNumber = existingGroups.length + 1;
+  const trimmedName = customName?.trim();
+  const newGroup: SandboxGroup = {
+    groupId: nextId('sb-grp'),
+    name: trimmedName || `Nhóm ${nextGroupNumber}`,
+    colorIndex: existingGroups.length % SANDBOX_BLOCK_COLORS.length,
+    collapsed: false,
+  };
+
+  let firstSelectedIdx = -1;
+  const groupedItems: SandboxItem[] = [];
+  state.items.forEach((it, idx) => {
+    if (selectedSet.has(it.uid)) {
+      if (firstSelectedIdx === -1) firstSelectedIdx = idx;
+      groupedItems.push({ ...it, groupId: newGroup.groupId });
+    }
+  });
+
+  if (firstSelectedIdx === -1 || groupedItems.length === 0) return state;
+
+  const nextItems: SandboxItem[] = [];
+  let inserted = false;
+  state.items.forEach((it, idx) => {
+    if (idx === firstSelectedIdx && !inserted) {
+      nextItems.push(...groupedItems);
+      inserted = true;
+    }
+    if (!selectedSet.has(it.uid)) {
+      nextItems.push(it);
+    }
+  });
+  if (!inserted) {
+    nextItems.push(...groupedItems);
+  }
+
+  const nextGroups = pruneGroups([...existingGroups, newGroup], nextItems);
+  return {
+    ...state,
+    groups: nextGroups,
+    items: nextItems,
+    hasCrossBlockOrder: !areItemsAlignedWithBlocks(state.blocks, nextItems),
+  };
+}
+
+/**
+ * 1-click auto-grouping by Domain, Question Type, or Source Piece (M1, M2...).
+ */
+export function autoGroupItemsBy(
+  state: SandboxDraftState,
+  by: 'domain' | 'type' | 'block',
+): SandboxDraftState {
+  if (state.items.length === 0) return state;
+
+  const blockIndexMap = new Map<string, number>();
+  state.blocks.forEach((b, i) => blockIndexMap.set(b.blockId, i + 1));
+
+  const bucketOrder: string[] = [];
+  const buckets = new Map<string, { name: string; items: SandboxItem[] }>();
+
+  for (const item of state.items) {
+    let key: string;
+    let label: string;
+    if (by === 'domain') {
+      key = item.question.domainId || 'general';
+      label = `Domain ${key}`;
+    } else if (by === 'type') {
+      key = item.question.type;
+      label = `Dạng ${SHORT_TYPE_LABELS[item.question.type] ?? key}`;
+    } else {
+      key = item.blockId;
+      const mNum = blockIndexMap.get(item.blockId) ?? 1;
+      label = `Mảnh M${mNum}`;
+    }
+
+    if (!buckets.has(key)) {
+      bucketOrder.push(key);
+      buckets.set(key, { name: label, items: [] });
+    }
+    buckets.get(key)!.items.push(item);
+  }
+
+  const nextGroups: SandboxGroup[] = [];
+  const nextItems: SandboxItem[] = [];
+
+  bucketOrder.forEach((key, idx) => {
+    const bucket = buckets.get(key)!;
+    const grpId = nextId('sb-grp');
+    nextGroups.push({
+      groupId: grpId,
+      name: bucket.name,
+      colorIndex: idx % SANDBOX_BLOCK_COLORS.length,
+      collapsed: false,
+    });
+    for (const it of bucket.items) {
+      nextItems.push({ ...it, groupId: grpId });
+    }
+  });
+
+  return {
+    ...state,
+    groups: nextGroups,
+    items: nextItems,
+    hasCrossBlockOrder: !areItemsAlignedWithBlocks(state.blocks, nextItems),
+  };
+}
+
+export function renameQuestionGroup(
+  state: SandboxDraftState,
+  groupId: string,
+  name: string,
+): SandboxDraftState {
+  const cleaned = name.trim();
+  if (!cleaned) return state;
+  return {
+    ...state,
+    groups: (state.groups ?? []).map((g) =>
+      g.groupId === groupId ? { ...g, name: cleaned } : g,
+    ),
+  };
+}
+
+export function toggleGroupCollapsed(
+  state: SandboxDraftState,
+  groupId: string,
+): SandboxDraftState {
+  return {
+    ...state,
+    groups: (state.groups ?? []).map((g) =>
+      g.groupId === groupId ? { ...g, collapsed: !g.collapsed } : g,
+    ),
+  };
+}
+
+export function ungroupQuestions(
+  state: SandboxDraftState,
+  groupId: string,
+): SandboxDraftState {
+  return {
+    ...state,
+    groups: (state.groups ?? []).filter((g) => g.groupId !== groupId),
+    items: state.items.map((it) =>
+      it.groupId === groupId ? { ...it, groupId: undefined } : it,
+    ),
+  };
+}
+
+export function removeItemFromGroup(
+  state: SandboxDraftState,
+  uid: string,
+): SandboxDraftState {
+  const target = state.items.find((it) => it.uid === uid);
+  if (!target || !target.groupId) return state;
+  const oldGroupId = target.groupId;
+
+  const remaining = state.items.filter((it) => it.uid !== uid);
+  let lastOldIdx = -1;
+  remaining.forEach((it, idx) => {
+    if (it.groupId === oldGroupId) lastOldIdx = idx;
+  });
+
+  const detached: SandboxItem = { ...target, groupId: undefined };
+  let nextItems: SandboxItem[];
+  if (lastOldIdx >= 0) {
+    nextItems = [
+      ...remaining.slice(0, lastOldIdx + 1),
+      detached,
+      ...remaining.slice(lastOldIdx + 1),
+    ];
+  } else {
+    const origIdx = state.items.findIndex((it) => it.uid === uid);
+    const safeIdx = Math.max(0, Math.min(remaining.length, origIdx));
+    nextItems = [
+      ...remaining.slice(0, safeIdx),
+      detached,
+      ...remaining.slice(safeIdx),
+    ];
+  }
+
+  return {
+    ...state,
+    groups: pruneGroups(state.groups ?? [], nextItems),
+    items: nextItems,
+    hasCrossBlockOrder: !areItemsAlignedWithBlocks(state.blocks, nextItems),
+  };
+}
+
+export function assignItemToGroup(
+  state: SandboxDraftState,
+  uid: string,
+  targetGroupId: string,
+): SandboxDraftState {
+  const groupExists = (state.groups ?? []).some(
+    (g) => g.groupId === targetGroupId,
+  );
+  const targetItem = state.items.find((it) => it.uid === uid);
+  if (!groupExists || !targetItem || targetItem.groupId === targetGroupId) {
+    return state;
+  }
+
+  const remaining = state.items.filter((it) => it.uid !== uid);
+  let lastGroupIdx = -1;
+  remaining.forEach((it, idx) => {
+    if (it.groupId === targetGroupId) lastGroupIdx = idx;
+  });
+
+  const updatedItem: SandboxItem = { ...targetItem, groupId: targetGroupId };
+  const nextItems =
+    lastGroupIdx >= 0
+      ? [
+          ...remaining.slice(0, lastGroupIdx + 1),
+          updatedItem,
+          ...remaining.slice(lastGroupIdx + 1),
+        ]
+      : [...remaining, updatedItem];
+
+  return {
+    ...state,
+    groups: pruneGroups(state.groups ?? [], nextItems),
+    items: nextItems,
+    hasCrossBlockOrder: !areItemsAlignedWithBlocks(state.blocks, nextItems),
+  };
+}
+
+export function moveTopLevelUnit(
+  state: SandboxDraftState,
+  fromUnitIdx: number,
+  toUnitIdx: number,
+): SandboxDraftState {
+  const units = getSandboxUnits(state);
+  if (
+    fromUnitIdx < 0 ||
+    fromUnitIdx >= units.length ||
+    toUnitIdx < 0 ||
+    toUnitIdx >= units.length ||
+    fromUnitIdx === toUnitIdx
+  ) {
+    return state;
+  }
+  const reorderedUnits = moveArrayElement(units, fromUnitIdx, toUnitIdx);
+  const nextItems = flattenUnits(reorderedUnits);
+  return {
+    ...state,
+    items: nextItems,
+    hasCrossBlockOrder: !areItemsAlignedWithBlocks(state.blocks, nextItems),
+  };
+}
+
+export function reorderItemInGroup(
+  state: SandboxDraftState,
+  groupId: string,
+  fromLocalIdx: number,
+  toLocalIdx: number,
+): SandboxDraftState {
+  const indices: number[] = [];
+  const subset: SandboxItem[] = [];
+  state.items.forEach((it, idx) => {
+    if (it.groupId === groupId) {
+      indices.push(idx);
+      subset.push(it);
+    }
+  });
+
+  if (
+    fromLocalIdx < 0 ||
+    fromLocalIdx >= subset.length ||
+    toLocalIdx < 0 ||
+    toLocalIdx >= subset.length ||
+    fromLocalIdx === toLocalIdx
+  ) {
+    return state;
+  }
+
+  const reordered = moveArrayElement(subset, fromLocalIdx, toLocalIdx);
+  const nextItems = [...state.items];
+  indices.forEach((globalIdx, i) => {
+    nextItems[globalIdx] = reordered[i];
+  });
+
+  return {
+    ...state,
+    items: nextItems,
+    hasCrossBlockOrder: !areItemsAlignedWithBlocks(state.blocks, nextItems),
+  };
+}
+
+export function shuffleItemsInGroup(
+  state: SandboxDraftState,
+  groupId: string,
+): SandboxDraftState {
+  const indices: number[] = [];
+  const subset: SandboxItem[] = [];
+  state.items.forEach((it, idx) => {
+    if (it.groupId === groupId) {
+      indices.push(idx);
+      subset.push(it);
+    }
+  });
+
+  if (subset.length <= 1) return state;
+
+  let shuffled = shuffleList(subset);
+  if (shuffled.every((it, i) => it.uid === subset[i].uid)) {
+    shuffled = [subset[subset.length - 1], ...subset.slice(0, -1)];
+  }
+
+  const nextItems = [...state.items];
+  indices.forEach((globalIdx, i) => {
+    nextItems[globalIdx] = shuffled[i];
+  });
+
+  return {
+    ...state,
+    items: nextItems,
+    hasCrossBlockOrder: !areItemsAlignedWithBlocks(state.blocks, nextItems),
+  };
+}
+
+/**
+ * Inner shuffle Mode 1: shuffles top-level Units (Groups + standalone items)
+ * AND optionally shuffles items inside each Group without ever dissolving groups.
+ */
+export function shufflePreservingGroups(
+  state: SandboxDraftState,
+  shuffleInsideGroups = true,
+): SandboxDraftState {
+  const units = getSandboxUnits(state);
+  if (units.length === 0) return state;
+
+  let transformedUnits: SandboxUnit[] = units.map((u) => {
+    if (u.kind === 'group' && shuffleInsideGroups && u.items.length > 1) {
+      let inner = shuffleList(u.items);
+      if (inner.every((it, i) => it.uid === u.items[i].uid)) {
+        inner = [u.items[u.items.length - 1], ...u.items.slice(0, -1)];
+      }
+      return { ...u, items: inner };
+    }
+    return u;
+  });
+
+  if (transformedUnits.length > 1) {
+    const shuffledUnits = shuffleList(transformedUnits);
+    transformedUnits = shuffledUnits;
+  }
+
+  const nextItems = flattenUnits(transformedUnits);
+  return {
+    ...state,
+    items: nextItems,
+    hasCrossBlockOrder: !areItemsAlignedWithBlocks(state.blocks, nextItems),
+  };
+}
+
+/**
+ * Inner shuffle Mode 2: dissolves all groups and shuffles every question freely.
+ */
+export function shuffleAllFlat(state: SandboxDraftState): SandboxDraftState {
+  if (state.items.length === 0) return state;
+  const ungrouped = state.items.map((it) =>
+    it.groupId ? { ...it, groupId: undefined } : it,
+  );
+  let shuffled = ungrouped.length > 1 ? shuffleList(ungrouped) : ungrouped;
+  if (
+    ungrouped.length > 1 &&
+    shuffled.every((it, idx) => it.uid === ungrouped[idx].uid)
+  ) {
+    shuffled = [ungrouped[ungrouped.length - 1], ...ungrouped.slice(0, -1)];
+  }
+  return {
+    ...state,
+    groups: [],
+    items: shuffled,
+    hasCrossBlockOrder: !areItemsAlignedWithBlocks(state.blocks, shuffled),
   };
 }
 

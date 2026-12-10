@@ -27,7 +27,6 @@ import { MAX_QUESTIONS_PER_DECK } from '../../engine/validator';
 import {
   SANDBOX_BLOCK_COLORS,
   type SandboxDraftState,
-  type SandboxItem,
   addDeckBlock,
   addSingleQuestion,
   buildAssembledDeck,
@@ -35,22 +34,18 @@ import {
   deduplicateItems,
   detectDuplicateItemUids,
   inferSandboxTrack,
-  moveItemGlobally,
   regroupItemsByBlocks,
   removeDeckBlock,
-  removeItem,
   reorderBlocks,
-  reorderItemInBlock,
   rerollSandboxCombination,
-  setAllBlocksExpanded,
-  shuffleAllItems,
   shuffleBlockQuestions,
-  toggleBlockExpanded,
+  shuffleBlocksOrder,
   trimItemsToLimit,
   updateBlockSelection,
 } from '../../engine/sandboxMatrix';
 import { clearSandboxDraft, getSandboxDraft, saveSandboxDraft } from '../../storage/db';
 import { NumericInput } from '../common/NumericInput';
+import { InnerMatrixModal } from './InnerMatrixModal';
 import {
   QUESTION_TYPE_LABELS,
   TRACK_META,
@@ -67,8 +62,6 @@ export interface MatrixSandboxViewProps {
   onNotify: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
-type BoardLayer = 'outer' | 'inner';
-
 export function MatrixSandboxView({
   decks,
   onSaveDeck,
@@ -81,18 +74,13 @@ export function MatrixSandboxView({
     return saved ?? createEmptySandboxState();
   });
 
-  const [activeLayer, setActiveLayer] = useState<BoardLayer>('outer');
+  const [isInnerModalOpen, setIsInnerModalOpen] = useState(false);
   const [sourceSearch, setSourceSearch] = useState('');
   const [sourceTrackFilter, setSourceTrackFilter] = useState<'ALL' | ExamTrack>('ALL');
   const [expandedSourceDecks, setExpandedSourceDecks] = useState<Record<string, boolean>>({});
 
-  // HTML5 Drag & Drop indices
+  // HTML5 Drag & Drop index for Outer Blocks
   const [dragBlockIdx, setDragBlockIdx] = useState<number | null>(null);
-  const [dragItemGlobalIdx, setDragItemGlobalIdx] = useState<number | null>(null);
-  const [dragLocalRef, setDragLocalRef] = useState<{
-    blockId: string;
-    localIdx: number;
-  } | null>(null);
 
   // Auto-persist Sandbox draft whenever board changes
   useEffect(() => {
@@ -143,12 +131,6 @@ export function MatrixSandboxView({
     for (const it of draft.items) {
       map.set(it.blockId, (map.get(it.blockId) ?? 0) + 1);
     }
-    return map;
-  }, [draft.items]);
-
-  const globalItemIndexMap = useMemo(() => {
-    const map = new Map<string, number>();
-    draft.items.forEach((it, idx) => map.set(it.uid, idx));
     return map;
   }, [draft.items]);
 
@@ -244,15 +226,15 @@ export function MatrixSandboxView({
           </button>
           <button
             type="button"
-            disabled={draft.items.length <= 1}
+            disabled={draft.blocks.length <= 1}
             onClick={() => {
-              setDraft((prev) => shuffleAllItems(prev));
-              onNotify('Đã xáo trộn chéo ngẫu nhiên toàn bộ câu hỏi!', 'info');
+              setDraft((prev) => shuffleBlocksOrder(prev));
+              onNotify('Đã xáo ngẫu nhiên thứ tự các Khối mảnh ghép ngoài!', 'info');
             }}
             className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 disabled:opacity-50 disabled:cursor-not-allowed text-slate-800 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Shuffle className="w-3.5 h-3.5 text-indigo-600" />
-            <span>Xáo trộn chéo toàn đề</span>
+            <span>Xáo thứ tự Khối ngoài</span>
           </button>
           <button
             type="button"
@@ -650,70 +632,42 @@ export function MatrixSandboxView({
             </div>
           </section>
 
-          {/* 2-Layer Continuous Assembly Board */}
+          {/* 2-Layer Continuous Assembly Board (Outer + Large Inner Modal Trigger) */}
           <section className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-4">
-            {/* Layer Switcher & Expand Controls */}
+            {/* Outer Board Header + Inner Large Modal Trigger */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
               <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setActiveLayer('outer')}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                    activeLayer === 'outer'
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80'
-                  }`}
-                >
+                <span className="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold inline-flex items-center gap-1.5">
                   <Layers className="w-3.5 h-3.5" />
                   <span>Lớp ngoài: Khối mảnh ghép ({draft.blocks.length})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveLayer('inner')}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                    activeLayer === 'inner'
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80'
-                  }`}
-                >
-                  <ListTree className="w-3.5 h-3.5" />
-                  <span>
-                    Lớp trong: Chi tiết từng câu ({draft.items.length})
+                </span>
+                {draft.groups.length > 0 && (
+                  <span className="px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-semibold">
+                    Đang có {draft.groups.length} nhóm câu hỏi ở Lớp trong
                   </span>
-                </button>
+                )}
               </div>
 
-              {activeLayer === 'outer' && draft.blocks.length > 0 && (
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setDraft((prev) => setAllBlocksExpanded(prev, true))
-                    }
-                    className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium cursor-pointer"
-                  >
-                    Bung tất cả câu
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setDraft((prev) => setAllBlocksExpanded(prev, false))
-                    }
-                    className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium cursor-pointer"
-                  >
-                    Thu gọn khối
-                  </button>
-                </div>
-              )}
+              <button
+                type="button"
+                disabled={draft.items.length === 0}
+                onClick={() => setIsInnerModalOpen(true)}
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs cursor-pointer"
+              >
+                <ListTree className="w-3.5 h-3.5" />
+                <span>
+                  Mở Lớp trong · Chỉnh &amp; Ghép nhóm ({draft.items.length} câu)
+                </span>
+              </button>
             </div>
 
             {/* Inner Priority Notice Banner */}
             {draft.hasCrossBlockOrder && (
               <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2.5">
                 <p className="text-xs text-amber-900">
-                  <strong>Ưu tiên Lớp trong đang bật:</strong> Bạn đã xáo trộn
-                  hoặc kéo chéo câu hỏi qua lại giữa các mảnh. Việc kéo đổi thứ tự
-                  Khối ở Lớp ngoài vẫn giữ nguyên thứ tự câu chi tiết bạn đã chỉnh.
+                  <strong>Ưu tiên Lớp trong đang bật:</strong> Bạn đã ghép nhóm,
+                  xáo trộn hoặc kéo chéo câu hỏi ở Lớp trong. Kéo đổi thứ tự Khối
+                  ngoài vẫn giữ nguyên thứ tự câu chi tiết đó.
                 </p>
                 <button
                   type="button"
@@ -740,14 +694,14 @@ export function MatrixSandboxView({
                 </p>
                 <p className="text-xs text-slate-500 max-w-md mx-auto">
                   Hãy bấm <strong>+ Ghép mảnh này</strong> ở cột bên trái để đưa
-                  2 hay nhiều đề nhỏ vào bàn, sau đó kéo-thả sắp xếp Khối hoặc bung
-                  ra chỉnh từng câu hỏi cụ thể.
+                  2 hay nhiều đề nhỏ vào bàn, sắp xếp Khối ngoài hoặc bấm{' '}
+                  <strong>Mở Lớp trong</strong> để ghép nhóm và chỉnh chi tiết từng câu.
                 </p>
               </div>
             )}
 
-            {/* OUTER LAYER: Block Puzzle Board (with optional inline expansion of questions) */}
-            {activeLayer === 'outer' && draft.blocks.length > 0 && (
+            {/* OUTER LAYER: Compact Block Puzzle Cards */}
+            {draft.blocks.length > 0 && (
               <div className="space-y-3">
                 {draft.blocks.map((block, bIdx) => {
                   const color =
@@ -759,6 +713,13 @@ export function MatrixSandboxView({
                   const blockItems = draft.items.filter(
                     (it) => it.blockId === block.blockId,
                   );
+                  const blockDomainSummary = Array.from(
+                    blockItems.reduce<Map<string, number>>((acc, it) => {
+                      const d = it.question.domainId || 'general';
+                      acc.set(d, (acc.get(d) ?? 0) + 1);
+                      return acc;
+                    }, new Map()),
+                  ).sort(([a], [b]) => a.localeCompare(b));
 
                   return (
                     <div
@@ -785,7 +746,7 @@ export function MatrixSandboxView({
                         dragBlockIdx === bIdx ? 'opacity-60 ring-2 ring-blue-400' : ''
                       }`}
                     >
-                      {/* Block Header Row */}
+                      {/* Block Row */}
                       <div className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                         <div className="flex items-start gap-2.5 min-w-0">
                           <span
@@ -802,11 +763,19 @@ export function MatrixSandboxView({
                                 <span
                                   className={`w-1.5 h-1.5 rounded-full ${color.dot}`}
                                 />
-                                <span>Mảnh #{bIdx + 1}</span>
+                                <span>M{bIdx + 1}</span>
                               </span>
                               <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold tabular-nums">
-                                {blockItemCountMap.get(block.blockId) ?? 0} câu trên bàn
+                                {blockItemCountMap.get(block.blockId) ?? 0} câu
                               </span>
+                              {blockDomainSummary.map(([dom, cnt]) => (
+                                <span
+                                  key={`${block.blockId}-${dom}`}
+                                  className="px-1.5 py-0.5 rounded bg-slate-50 border border-slate-200 text-[10px] font-semibold text-slate-600 tabular-nums"
+                                >
+                                  {dom}:{cnt}
+                                </span>
+                              ))}
                             </div>
                             <h4 className="text-sm font-bold text-slate-900 mt-1 truncate">
                               {block.sourceTitle}
@@ -887,11 +856,15 @@ export function MatrixSandboxView({
 
                           <button
                             type="button"
-                            onClick={() =>
+                            onClick={() => {
                               setDraft((prev) =>
                                 shuffleBlockQuestions(prev, block.blockId),
-                              )
-                            }
+                              );
+                              onNotify(
+                                `Đã xáo trộn các câu bên trong mảnh M${bIdx + 1}.`,
+                                'info',
+                              );
+                            }}
                             title="Xáo trộn câu bên trong khối này"
                             className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
                           >
@@ -929,28 +902,6 @@ export function MatrixSandboxView({
                             type="button"
                             onClick={() =>
                               setDraft((prev) =>
-                                toggleBlockExpanded(prev, block.blockId),
-                              )
-                            }
-                            className="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            {block.expanded ? (
-                              <>
-                                <ChevronDown className="w-3.5 h-3.5" />
-                                <span>Thu gọn ({blockItems.length})</span>
-                              </>
-                            ) : (
-                              <>
-                                <ChevronRight className="w-3.5 h-3.5" />
-                                <span>Bung câu ({blockItems.length})</span>
-                              </>
-                            )}
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setDraft((prev) =>
                                 removeDeckBlock(prev, block.blockId),
                               )
                             }
@@ -961,285 +912,6 @@ export function MatrixSandboxView({
                           </button>
                         </div>
                       </div>
-
-                      {/* Expanded Inline Inner Questions for this Block */}
-                      {block.expanded && (
-                        <div className="border-t border-slate-100 bg-slate-50/70 p-3 space-y-2">
-                          {blockItems.length === 0 ? (
-                            <div className="p-3 rounded-xl bg-white border border-slate-200 flex items-center justify-between gap-2 text-xs text-slate-600">
-                              <span>
-                                Bạn đã xóa hết câu trong mảnh này.
-                              </span>
-                              {sourceDeck && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setDraft((prev) =>
-                                      updateBlockSelection(
-                                        prev,
-                                        block.blockId,
-                                        'all',
-                                        sourceDeck.questions.length,
-                                        sourceDeck,
-                                      ),
-                                    )
-                                  }
-                                  className="px-2.5 py-1 rounded-lg bg-blue-600 text-white font-semibold cursor-pointer"
-                                >
-                                  Khôi phục câu gốc
-                                </button>
-                              )}
-                            </div>
-                          ) : (
-                            blockItems.map((it, localIdx) => {
-                              const globalNum =
-                                (globalItemIndexMap.get(it.uid) ?? localIdx) + 1;
-                              const isDup = duplicateUids.has(it.uid);
-
-                              return (
-                                <div
-                                  key={it.uid}
-                                  draggable
-                                  onDragStart={(e) => {
-                                    e.stopPropagation();
-                                    setDragLocalRef({
-                                      blockId: block.blockId,
-                                      localIdx,
-                                    });
-                                    e.dataTransfer.effectAllowed = 'move';
-                                  }}
-                                  onDragOver={(e) => {
-                                    if (
-                                      dragLocalRef &&
-                                      dragLocalRef.blockId === block.blockId
-                                    ) {
-                                      e.preventDefault();
-                                      e.stopPropagation();
-                                    }
-                                  }}
-                                  onDrop={(e) => {
-                                    if (
-                                      !dragLocalRef ||
-                                      dragLocalRef.blockId !== block.blockId
-                                    ) {
-                                      return;
-                                    }
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                    const from = dragLocalRef.localIdx;
-                                    setDragLocalRef(null);
-                                    if (from !== localIdx) {
-                                      setDraft((prev) =>
-                                        reorderItemInBlock(
-                                          prev,
-                                          block.blockId,
-                                          from,
-                                          localIdx,
-                                        ),
-                                      );
-                                    }
-                                  }}
-                                  onDragEnd={() => setDragLocalRef(null)}
-                                  className="p-2.5 rounded-xl bg-white border border-slate-200 flex items-start justify-between gap-2.5"
-                                >
-                                  <div className="flex items-start gap-2 min-w-0">
-                                    <span className="mt-0.5 text-slate-400 cursor-grab shrink-0">
-                                      <GripVertical className="w-3.5 h-3.5" />
-                                    </span>
-                                    <span className="px-2 py-0.5 rounded-md bg-slate-900 text-white font-mono text-[11px] font-bold shrink-0 tabular-nums">
-                                      #{globalNum}
-                                    </span>
-                                    <div className="min-w-0">
-                                      <div className="flex flex-wrap items-center gap-1 text-[10px] font-semibold text-slate-500">
-                                        <span>{it.question.domainId}</span>
-                                        <span>·</span>
-                                        <span>{it.question.objectiveId}</span>
-                                        <span>·</span>
-                                        <span>
-                                          {QUESTION_TYPE_LABELS[it.question.type]}
-                                        </span>
-                                        {isDup && (
-                                          <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
-                                            Trùng nội dung
-                                          </span>
-                                        )}
-                                      </div>
-                                      <p className="text-xs text-slate-800 line-clamp-2 mt-0.5">
-                                        {it.question.prompt}
-                                      </p>
-                                    </div>
-                                  </div>
-
-                                  <div className="flex items-center gap-1 shrink-0">
-                                    <button
-                                      type="button"
-                                      disabled={localIdx === 0}
-                                      onClick={() =>
-                                        setDraft((prev) =>
-                                          reorderItemInBlock(
-                                            prev,
-                                            block.blockId,
-                                            localIdx,
-                                            localIdx - 1,
-                                          ),
-                                        )
-                                      }
-                                      className="p-1.5 rounded-md bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-700 cursor-pointer"
-                                      title="Đưa lên trong khối"
-                                    >
-                                      <ArrowUp className="w-3 h-3" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      disabled={localIdx === blockItems.length - 1}
-                                      onClick={() =>
-                                        setDraft((prev) =>
-                                          reorderItemInBlock(
-                                            prev,
-                                            block.blockId,
-                                            localIdx,
-                                            localIdx + 1,
-                                          ),
-                                        )
-                                      }
-                                      className="p-1.5 rounded-md bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-700 cursor-pointer"
-                                      title="Đưa xuống trong khối"
-                                    >
-                                      <ArrowDown className="w-3 h-3" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setDraft((prev) => removeItem(prev, it.uid))
-                                      }
-                                      className="p-1.5 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-700 cursor-pointer"
-                                      title="Xóa câu này khỏi Sandbox"
-                                    >
-                                      <Trash2 className="w-3 h-3" />
-                                    </button>
-                                  </div>
-                                </div>
-                              );
-                            })
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* INNER LAYER: Full Unified Flat Question Sequence (#1..#N, free cross-block drag) */}
-            {activeLayer === 'inner' && draft.items.length > 0 && (
-              <div className="space-y-2 max-h-[700px] overflow-y-auto pr-1">
-                {draft.items.map((it: SandboxItem, idx: number) => {
-                  const color =
-                    SANDBOX_BLOCK_COLORS[
-                      it.colorIndex % SANDBOX_BLOCK_COLORS.length
-                    ];
-                  const isDup = duplicateUids.has(it.uid);
-
-                  return (
-                    <div
-                      key={it.uid}
-                      draggable
-                      onDragStart={(e) => {
-                        setDragItemGlobalIdx(idx);
-                        e.dataTransfer.effectAllowed = 'move';
-                      }}
-                      onDragOver={(e) => {
-                        if (dragItemGlobalIdx !== null) e.preventDefault();
-                      }}
-                      onDrop={(e) => {
-                        if (dragItemGlobalIdx === null) return;
-                        e.preventDefault();
-                        const from = dragItemGlobalIdx;
-                        setDragItemGlobalIdx(null);
-                        if (from !== idx) {
-                          setDraft((prev) => moveItemGlobally(prev, from, idx));
-                        }
-                      }}
-                      onDragEnd={() => setDragItemGlobalIdx(null)}
-                      className={`p-3 rounded-xl border border-slate-200 border-l-4 ${color.leftAccent} bg-white flex items-start justify-between gap-3 transition-shadow ${
-                        dragItemGlobalIdx === idx
-                          ? 'opacity-60 ring-2 ring-blue-400'
-                          : ''
-                      }`}
-                    >
-                      <div className="flex items-start gap-2.5 min-w-0">
-                        <span
-                          className="mt-1 text-slate-400 cursor-grab active:cursor-grabbing shrink-0"
-                          title="Kéo-thả tự do câu này tới bất kỳ vị trí nào"
-                        >
-                          <GripVertical className="w-4 h-4" />
-                        </span>
-                        <span className="mt-0.5 px-2 py-0.5 rounded-md bg-slate-900 text-white font-mono text-xs font-bold shrink-0 tabular-nums">
-                          #{idx + 1}
-                        </span>
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${color.badgeBg} ${color.badgeText} ${color.badgeBorder} inline-flex items-center gap-1 max-w-[200px] truncate`}
-                              title={it.sourceTitle}
-                            >
-                              <span
-                                className={`w-1.5 h-1.5 rounded-full ${color.dot} shrink-0`}
-                              />
-                              <span className="truncate">{it.sourceTitle}</span>
-                            </span>
-                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-semibold">
-                              {it.question.domainId} · {it.question.objectiveId}
-                            </span>
-                            <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-800 text-[10px] font-semibold">
-                              {QUESTION_TYPE_LABELS[it.question.type]}
-                            </span>
-                            {isDup && (
-                              <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
-                                Trùng nội dung
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-xs text-slate-900 mt-1 leading-relaxed line-clamp-2">
-                            {it.question.prompt}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          disabled={idx === 0}
-                          onClick={() =>
-                            setDraft((prev) => moveItemGlobally(prev, idx, idx - 1))
-                          }
-                          title="Đưa lên 1 bậc"
-                          className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 cursor-pointer"
-                        >
-                          <ArrowUp className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={idx === draft.items.length - 1}
-                          onClick={() =>
-                            setDraft((prev) => moveItemGlobally(prev, idx, idx + 1))
-                          }
-                          title="Đưa xuống 1 bậc"
-                          className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 cursor-pointer"
-                        >
-                          <ArrowDown className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDraft((prev) => removeItem(prev, it.uid))
-                          }
-                          title="Xóa câu này khỏi bàn Sandbox"
-                          className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
                     </div>
                   );
                 })}
@@ -1248,6 +920,17 @@ export function MatrixSandboxView({
           </section>
         </div>
       </div>
+
+      {/* Large Modal for Inner Layer */}
+      {isInnerModalOpen && (
+        <InnerMatrixModal
+          draft={draft}
+          duplicateUids={duplicateUids}
+          onUpdateDraft={setDraft}
+          onClose={() => setIsInnerModalOpen(false)}
+          onNotify={onNotify}
+        />
+      )}
     </div>
   );
 }

@@ -330,7 +330,10 @@ export function getSandboxDraft(): SandboxDraftState | null {
   if (!Array.isArray(candidate.blocks) || !Array.isArray(candidate.items)) {
     return null;
   }
-  return candidate as SandboxDraftState;
+  return {
+    ...candidate,
+    groups: Array.isArray(candidate.groups) ? candidate.groups : [],
+  } as SandboxDraftState;
 }
 
 export function saveSandboxDraft(draft: SandboxDraftState): void {

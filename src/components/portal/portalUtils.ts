@@ -9,7 +9,7 @@ import type {
 import { SYLLABUS_TRACKS } from '../../data/syllabus';
 
 export type PortalNavTab = 'overview' | 'decks' | 'practice' | 'syllabus';
-export type DecksSubTab = 'library' | 'import' | 'prompt';
+export type DecksSubTab = 'library' | 'import' | 'sandbox' | 'prompt';
 
 export interface PreExamConfig {
   deck: ExamDeck;

@@ -5,6 +5,7 @@ import type {
   ExamDeck,
   WrongBankEntry,
 } from '../types/exam';
+import type { SandboxDraftState } from '../engine/sandboxMatrix';
 import { stripJsonFences } from '../engine/normalizer';
 
 const STORAGE_KEYS = {
@@ -13,6 +14,7 @@ const STORAGE_KEYS = {
   activeSession: 'ai_or_behind_v1_active_session',
   wrongBank: 'ai_or_behind_v1_wrong_bank',
   questionNotes: 'ai_or_behind_v1_question_notes',
+  sandboxDraft: 'ai_or_behind_v1_sandbox_draft',
   seeded: 'ai_or_behind_v1_seeded',
 } as const;
 
@@ -315,6 +317,28 @@ export function saveQuestionNote(
   }
   writeJson(STORAGE_KEYS.questionNotes, notes);
   return notes;
+}
+
+// ============================================================================
+// Matrix Sandbox Draft
+// ============================================================================
+
+export function getSandboxDraft(): SandboxDraftState | null {
+  const data = readJson<unknown>(STORAGE_KEYS.sandboxDraft, null);
+  if (!data || typeof data !== 'object') return null;
+  const candidate = data as Partial<SandboxDraftState>;
+  if (!Array.isArray(candidate.blocks) || !Array.isArray(candidate.items)) {
+    return null;
+  }
+  return candidate as SandboxDraftState;
+}
+
+export function saveSandboxDraft(draft: SandboxDraftState): void {
+  writeJson(STORAGE_KEYS.sandboxDraft, draft);
+}
+
+export function clearSandboxDraft(): void {
+  removeKey(STORAGE_KEYS.sandboxDraft);
 }
 
 // ============================================================================

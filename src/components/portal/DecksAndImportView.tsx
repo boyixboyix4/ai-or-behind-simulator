@@ -20,6 +20,7 @@ import {
   X,
   Bot,
   ExternalLink,
+  Puzzle,
 } from 'lucide-react';
 import type {
   ExamAttemptResult,
@@ -55,6 +56,7 @@ import {
   slugifyFilename,
   type DecksSubTab,
 } from './portalUtils';
+import { MatrixSandboxView } from './MatrixSandboxView';
 
 export interface PromptBuilderPreset {
   track: 'GEN_AI' | 'ITS_AI';
@@ -350,7 +352,20 @@ export function DecksAndImportView({
             }`}
           >
             <UploadCloud className="w-4 h-4" />
-            <span>Nạp đề từ Gemini Canvas / File</span>
+            <span>Nạp đề từ Gemini / File</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onChangeSubTab('sandbox')}
+            className={`px-4 py-2 rounded-xl text-sm font-semibold transition-colors cursor-pointer inline-flex items-center gap-2 ${
+              activeSubTab === 'sandbox'
+                ? 'bg-indigo-600 text-white'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200/70'
+            }`}
+          >
+            <Puzzle className="w-4 h-4" />
+            <span>Ma trận ghép đề (Sandbox)</span>
           </button>
 
           <button
@@ -863,7 +878,18 @@ export function DecksAndImportView({
         </div>
       )}
 
-      {/* TAB 3: TẠO PROMPT & CÔNG THỨC CHO GEMINI WEB */}
+      {/* TAB 3: MA TRẬN GHÉP ĐỀ (SANDBOX 2 LỚP LIÊN THÔNG) */}
+      {activeSubTab === 'sandbox' && (
+        <MatrixSandboxView
+          decks={decks}
+          onSaveDeck={(deck) => onImportDeck(deck, false)}
+          onSaveAndLaunch={(deck) => onImportDeck(deck, true)}
+          onLaunchPreview={(deck) => onOpenPreExam(deck, 'training')}
+          onNotify={onNotify}
+        />
+      )}
+
+      {/* TAB 4: TẠO PROMPT & CÔNG THỨC CHO GEMINI WEB */}
       {activeSubTab === 'prompt' && (
         <div className="space-y-5">
           {/* Skill tạo đề riêng trên Gemini Web (Google Gem) */}
@@ -993,7 +1019,7 @@ export function DecksAndImportView({
                 {/* Quick commands cheat-sheet */}
                 <div className="xl:col-span-5 space-y-3">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                    2. Gõ lệnh tắt trong Gem (bật Canvas)
+                    2. Gõ lệnh tắt trong Gem (sinh mảnh ghép gọn)
                   </h3>
                   <div className="rounded-xl border border-slate-200 bg-slate-50/60 divide-y divide-slate-200/70">
                     {GEM_QUICK_COMMANDS.map((item) => (

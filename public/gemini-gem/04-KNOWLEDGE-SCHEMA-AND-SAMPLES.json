@@ -1,0 +1,301 @@
+{
+  "id": "golden-schema-7-types-sample",
+  "title": "Bộ mẫu chuẩn 7 dạng câu hỏi Certiport (Schema Reference)",
+  "description": "Tài liệu tham chiếu cấu trúc JSON chuẩn cho đủ 7 QuestionType (single_choice, multiple_choice, matrix_tf, sequencing, matching, hotspot_table, dropdown_fill) tương thích 100% với AI or Behind Simulator.",
+  "track": "ITS_AI",
+  "language": "vi",
+  "durationMinutes": 15,
+  "passScore": 700,
+  "version": "1.0.0",
+  "createdAt": "2026-12-11T00:00:00.000Z",
+  "updatedAt": "2026-12-11T00:00:00.000Z",
+  "questions": [
+    {
+      "id": "q-01",
+      "type": "single_choice",
+      "domainId": "D3",
+      "objectiveId": "3.1",
+      "difficulty": "medium",
+      "prompt": "Quan sát cặp Prompt – Output bên trái của chuyên viên nhân sự khi soạn thư từ chối ứng viên. Cần bổ sung trục tinh chỉnh nào trước tiên để đầu ra chuyên nghiệp và đúng ngữ cảnh hơn?",
+      "instruction": "Chọn 1 đáp án đúng nhất.",
+      "exhibit": {
+        "title": "Cặp Prompt – Output ban đầu",
+        "kind": "prompt_output",
+        "promptText": "Viết email báo ứng viên là họ rớt phỏng vấn rồi.",
+        "outputText": "Chào bạn, rất tiếc bạn đã trượt vòng phỏng vấn vừa rồi nha. Chúc bạn may mắn lần sau!"
+      },
+      "partialCredit": false,
+      "options": [
+        {
+          "id": "A",
+          "text": "Bổ sung Persona (Chuyên viên Tuyển dụng) và Style (giọng điệu trân trọng, lịch sự, khích lệ)"
+        },
+        {
+          "id": "B",
+          "text": "Áp dụng kỹ thuật Reverse Prompting từ một bài đăng tuyển dụng mẫu"
+        },
+        {
+          "id": "C",
+          "text": "Chuyển tác vụ từ mô hình ngôn ngữ sang mô hình tạo ảnh Diffusion"
+        },
+        {
+          "id": "D",
+          "text": "Rút ngắn câu lệnh xuống tối đa 4 từ để mô hình tự sáng tạo thêm"
+        }
+      ],
+      "correctOptionId": "A",
+      "explanation": {
+        "summary": "Output hiện tại quá suồng sã vì Prompt thiếu Persona (vai trò người gửi) và Style (giọng điệu chuẩn doanh nghiệp).",
+        "correctReason": "Chỉ rõ Persona và Style giúp AI điều chỉnh văn phong phù hợp với giao tiếp nhân sự chuyên nghiệp.",
+        "distractorNotes": {
+          "B": "Reverse Prompting dùng để suy ngược câu lệnh từ kết quả mẫu, không phải trục sửa giọng điệu trực tiếp.",
+          "C": "Tác vụ soạn email sử dụng mô hình tạo sinh văn bản, không phải tạo ảnh.",
+          "D": "Cắt bớt thông tin càng làm thiếu ngữ cảnh và tăng rủi ro trả lời lạc tông."
+        },
+        "tip": "Nhớ 4 trục tinh chỉnh của Gen AI 3.1: Content, Style, Persona, Context."
+      }
+    },
+    {
+      "id": "q-02",
+      "type": "multiple_choice",
+      "domainId": "D1",
+      "objectiveId": "1.5",
+      "difficulty": "medium",
+      "prompt": "Một công ty y tế cần chọn công cụ AI tạo sinh để hỗ trợ tóm tắt hồ sơ nội bộ. Hai tiêu chí bắt buộc nào cần ưu tiên hàng đầu theo chuẩn lựa chọn công cụ? (Chọn 2 đáp án)",
+      "instruction": "Chọn đúng 2 đáp án.",
+      "partialCredit": false,
+      "requiredCount": 2,
+      "options": [
+        {
+          "id": "A",
+          "text": "Quyền riêng tư dữ liệu (Data privacy) và chính sách không dùng prompt huấn luyện lại"
+        },
+        {
+          "id": "B",
+          "text": "Bảo mật hệ thống (Security) và khả năng kiểm soát truy cập doanh nghiệp"
+        },
+        {
+          "id": "C",
+          "text": "Hiệu ứng chuyển động nền bắt mắt trên giao diện trò chuyện"
+        },
+        {
+          "id": "D",
+          "text": "Số lượng biểu tượng cảm xúc tích hợp sẵn trong thanh nhập liệu"
+        }
+      ],
+      "correctOptionIds": ["A", "B"],
+      "explanation": {
+        "summary": "Data privacy và Security là hai trong 9 tiêu chí cốt lõi khi lựa chọn công cụ AI tạo sinh cho môi trường nhạy cảm như y tế.",
+        "correctReason": "Hồ sơ bệnh nhân chứa PII và dữ liệu nhạy cảm nên không được phép rò rỉ ra tập huấn luyện công cộng.",
+        "distractorNotes": {
+          "C": "Yếu tố trang trí giao diện không phải tiêu chí đánh giá bảo mật hay công năng.",
+          "D": "Không liên quan đến chất lượng hay an toàn dữ liệu y tế."
+        },
+        "tip": "Với câu chọn nhiều đáp án trên GMetrix/Compass, chọn sai hoặc thiếu 1 ô đều bị 0 điểm toàn câu."
+      }
+    },
+    {
+      "id": "q-03",
+      "type": "matrix_tf",
+      "domainId": "D2",
+      "objectiveId": "2.2",
+      "difficulty": "medium",
+      "prompt": "Khi đánh giá chất lượng tập dữ liệu hình ảnh trước lúc huấn luyện mô hình nhận diện biển báo giao thông, hãy xác định từng nhận định dưới đây là Đúng hay Sai.",
+      "instruction": "Chọn Đúng hoặc Sai cho cả 3 phát biểu.",
+      "partialCredit": false,
+      "trueLabel": "Đúng",
+      "falseLabel": "Sai",
+      "statements": [
+        {
+          "id": "s1",
+          "text": "Cần rà soát và xử lý các tệp ảnh bị hỏng (corrupt) hoặc thiếu nhãn (missing) trước khi huấn luyện.",
+          "correct": true
+        },
+        {
+          "id": "s2",
+          "text": "Thu thập 100.000 ảnh chỉ chụp vào ban ngày trời nắng là đủ đảm bảo độ đa dạng (variety) cho xe tự hành ban đêm.",
+          "correct": false
+        },
+        {
+          "id": "s3",
+          "text": "Cần kiểm tra tính nhất quán của nhãn được con người gắn (annotation quality).",
+          "correct": true
+        }
+      ],
+      "explanation": {
+        "summary": "Đánh giá chất lượng dữ liệu (ITS 2.2) gồm kiểm tra dữ liệu thiếu/lỗi, nguồn bias thu thập, độ đa dạng và chất lượng gắn nhãn.",
+        "correctReason": "Số lượng ảnh lớn nhưng thiếu điều kiện ban đêm/mưa sẽ gây thiên lệch phân bố và thất bại khi vận hành thực tế.",
+        "tip": "Số lượng lớn (amount) không thể bù đắp cho việc thiếu đa dạng bối cảnh (variety)."
+      }
+    },
+    {
+      "id": "q-04",
+      "type": "sequencing",
+      "domainId": "D5",
+      "objectiveId": "5.1",
+      "difficulty": "hard",
+      "prompt": "Hãy chọn và sắp xếp đúng 4 bước theo trình tự triển khai mô hình AI từ phòng thí nghiệm ra ứng dụng vận hành thực tế.",
+      "instruction": "Chọn đúng 4 bước và xếp theo thứ tự từ đầu đến cuối.",
+      "partialCredit": false,
+      "requiredCount": 4,
+      "items": [
+        {
+          "id": "step-1",
+          "text": "Kết nối pipeline với kho dữ liệu và tích hợp mô hình vào API ứng dụng"
+        },
+        {
+          "id": "step-2",
+          "text": "Kiểm thử độ chính xác, độ bền vững và độ trễ (latency) qua ứng dụng thực tế"
+        },
+        {
+          "id": "step-3",
+          "text": "Đóng gói qua quy trình CI/CD và phát hành lên môi trường production"
+        },
+        {
+          "id": "step-4",
+          "text": "Giám sát nhật ký (log), cảnh báo và theo dõi trôi dữ liệu (drift)"
+        },
+        {
+          "id": "distractor-1",
+          "text": "Xóa toàn bộ tập dữ liệu kiểm thử trước khi tích hợp ứng dụng"
+        }
+      ],
+      "correctOrder": ["step-1", "step-2", "step-3", "step-4"],
+      "explanation": {
+        "summary": "Quy trình triển khai chuẩn: Tích hợp dữ liệu/API -> Kiểm thử đầu-cuối (kèm độ trễ) -> Phát hành CI/CD -> Giám sát vận hành.",
+        "correctReason": "Phải kiểm thử độ trễ và độ bền vững trên ứng dụng trước khi phát hành chính thức và giám sát liên tục.",
+        "distractorNotes": {
+          "distractor-1": "Tuyệt đối không xóa tập kiểm thử vì cần dùng để đánh giá hồi quy và đối chứng."
+        },
+        "tip": "Kiểm thử qua ứng dụng (end-to-end) luôn đứng trước bước phát hành production."
+      }
+    },
+    {
+      "id": "q-05",
+      "type": "matching",
+      "domainId": "D4",
+      "objectiveId": "4.1",
+      "difficulty": "medium",
+      "prompt": "Ghép mỗi thuật toán hoặc phương pháp AI với bài toán kinh doanh tương ứng.",
+      "instruction": "Chọn đúng nguồn cho từng mục tiêu. Mỗi nguồn chỉ dùng 1 lần.",
+      "partialCredit": false,
+      "allowReuse": false,
+      "sources": [
+        { "id": "src-1", "text": "K-means (Unsupervised Learning)" },
+        { "id": "src-2", "text": "Linear Regression" },
+        { "id": "src-3", "text": "Decision Tree (Supervised Classification)" }
+      ],
+      "targets": [
+        {
+          "id": "tgt-1",
+          "text": "Phân nhóm 50.000 khách hàng theo hành vi mua sắm khi chưa có nhãn phân khúc sẵn",
+          "correctSourceId": "src-1"
+        },
+        {
+          "id": "tgt-2",
+          "text": "Dự đoán doanh thu bán hàng tháng tới (giá trị số liên tục) theo chi phí quảng cáo",
+          "correctSourceId": "src-2"
+        },
+        {
+          "id": "tgt-3",
+          "text": "Phân loại hồ sơ vay vốn Đạt/Không đạt kèm bộ quy tắc dễ giải thích cho nhân viên",
+          "correctSourceId": "src-3"
+        }
+      ],
+      "explanation": {
+        "summary": "Khớp đúng 3 nhóm bài toán phổ biến: phân cụm không nhãn (K-means), dự báo số liên tục (Regression) và phân loại cần giải thích (Decision Tree).",
+        "correctReason": "Mỗi cặp khớp đúng bản chất dữ liệu đầu vào (có nhãn hay không) và đầu ra mong muốn (nhóm, số thực hay nhãn giải thích được).",
+        "tip": "Từ khóa 'chưa có nhãn' -> Unsupervised/K-means; 'số liên tục' -> Regression."
+      }
+    },
+    {
+      "id": "q-06",
+      "type": "hotspot_table",
+      "domainId": "D4",
+      "objectiveId": "4.3",
+      "difficulty": "hard",
+      "prompt": "Trong Confusion Matrix kiểm thử mô hình chẩn đoán bệnh dưới đây, hãy nhấp chọn đúng 2 ô được sử dụng trực tiếp để tính Độ nhạy (Sensitivity / Recall).",
+      "instruction": "Nhấp chọn đúng 2 ô trên bảng.",
+      "partialCredit": false,
+      "requiredSelections": 2,
+      "grid": {
+        "title": "Confusion Matrix — Sàng lọc bệnh lý (N = 200)",
+        "headers": ["", "Dự đoán: Có bệnh (Positive)", "Dự đoán: Không bệnh (Negative)"],
+        "rows": [
+          {
+            "rowLabel": "Thực tế: Có bệnh",
+            "cells": [
+              { "id": "cell-tp", "label": "TP = 36", "selectable": true, "tone": "accent" },
+              { "id": "cell-fn", "label": "FN = 4", "selectable": true }
+            ]
+          },
+          {
+            "rowLabel": "Thực tế: Không bệnh",
+            "cells": [
+              { "id": "cell-fp", "label": "FP = 10", "selectable": true },
+              { "id": "cell-tn", "label": "TN = 150", "selectable": true }
+            ]
+          }
+        ]
+      },
+      "correctCellIds": ["cell-tp", "cell-fn"],
+      "explanation": {
+        "summary": "Công thức Sensitivity (Recall) = TP / (TP + FN) = 36 / (36 + 4) = 90%.",
+        "correctReason": "Sensitivity xét trên toàn bộ các ca thực tế có bệnh (hàng 1: TP và FN) để đo tỷ lệ mô hình phát hiện đúng.",
+        "distractorNotes": {
+          "cell-fp": "FP dùng cho Precision = TP / (TP + FP) và Specificity = TN / (TN + FP).",
+          "cell-tn": "TN dùng cho Accuracy và Specificity."
+        },
+        "tip": "Mẹo nhớ nhanh: Precision nhìn cột Positive (TP, FP); Sensitivity nhìn hàng Thực tế Positive (TP, FN)."
+      }
+    },
+    {
+      "id": "q-07",
+      "type": "dropdown_fill",
+      "domainId": "D6",
+      "objectiveId": "6.5",
+      "difficulty": "medium",
+      "prompt": "Đọc kịch bản bảng bên trái và chọn cụm từ đúng nhất để hoàn tất quyết định vận hành mô hình định kỳ.",
+      "instruction": "Chọn đúng phương án cho cả 2 ô thả xuống.",
+      "exhibit": {
+        "title": "Báo cáo vận hành quý IV — Mô hình gợi ý sản phẩm v1",
+        "kind": "table",
+        "tableHeaders": ["Chỉ số theo dõi", "Hiện trạng"],
+        "tableRows": [
+          ["Độ chính xác dự đoán (Accuracy)", "Giảm từ 86% xuống 62% do hành vi mua sắm mới"],
+          ["Tác động KPI doanh thu", "Vẫn mang lại +12% giá trị đơn hàng nếu cập nhật dữ liệu mới"],
+          ["Chi phí vận hành hiện tại", "Nằm trong ngân sách cho phép"]
+        ]
+      },
+      "partialCredit": false,
+      "template": "Vì hành vi người dùng thay đổi làm suy giảm hiệu năng (Data Drift) nhưng bài toán vẫn mang lại giá trị kinh doanh rõ rệt, quyết định tối ưu ở mục 6.5 là {{action}} thay vì {{wrong_action}}.",
+      "blanks": [
+        {
+          "id": "action",
+          "label": "Quyết định chiến lược",
+          "options": [
+            "Tái huấn luyện mô hình (Retrain AI)",
+            "Tiếp tục giữ nguyên không sửa (Continue as-is)",
+            "Ngừng khai thác vĩnh viễn (Decommission AI)"
+          ],
+          "correctOption": "Tái huấn luyện mô hình (Retrain AI)"
+        },
+        {
+          "id": "wrong_action",
+          "label": "Hành động không phù hợp",
+          "options": [
+            "giữ nguyên mô hình đang suy giảm (Continue as-is)",
+            "thu thập thêm phản hồi khách hàng",
+            "theo dõi nhật ký hệ thống"
+          ],
+          "correctOption": "giữ nguyên mô hình đang suy giảm (Continue as-is)"
+        }
+      ],
+      "explanation": {
+        "summary": "Mục 6.5 đánh giá 3 lựa chọn vận hành: Retrain AI (khi còn giá trị kinh doanh nhưng bị drift), Continue as-is (khi vẫn ổn định), Decommission AI (khi lỗi thời hoặc hết giá trị).",
+        "correctReason": "Mô hình vẫn sinh lợi (+12% đơn hàng) và chỉ tụt hiệu năng do dữ liệu mới thay đổi -> chọn Retrain AI là hợp lý nhất.",
+        "tip": "Chỉ chọn Decommission khi giải pháp không còn tạo giá trị kinh doanh, chi phí vượt lợi ích hoặc đã có công nghệ thay thế vượt trội."
+      }
+    }
+  ]
+}

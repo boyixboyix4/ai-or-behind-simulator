@@ -18,6 +18,8 @@ import {
   Code2,
   Wand2,
   X,
+  Bot,
+  ExternalLink,
 } from 'lucide-react';
 import type {
   ExamAttemptResult,
@@ -34,6 +36,13 @@ import {
   JSON_SCHEMA_TEMPLATE_SNIPPET,
   buildGeminiCanvasPrompt,
 } from '../../data/geminiPromptBuilder';
+import {
+  GEM_DESCRIPTION,
+  GEM_INSTRUCTIONS_TEXT,
+  GEM_KNOWLEDGE_FILES,
+  GEM_NAME,
+  GEM_QUICK_COMMANDS,
+} from '../../data/gemSkill';
 import {
   ALL_QUESTION_TYPES,
   QUESTION_TYPE_LABELS,
@@ -103,6 +112,8 @@ export function DecksAndImportView({
   ]);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [showSchemaSample, setShowSchemaSample] = useState(false);
+  const [copiedGemInstructions, setCopiedGemInstructions] = useState(false);
+  const [showGemDetails, setShowGemDetails] = useState(true);
 
   // Apply external preset from SyllabusCoverageView
   useEffect(() => {
@@ -246,6 +257,23 @@ export function DecksAndImportView({
     } catch {
       onNotify(
         'Trình duyệt chặn clipboard tự động, hãy bôi đen và copy thủ công.',
+        'error',
+      );
+    }
+  };
+
+  const handleCopyGemInstructions = async () => {
+    try {
+      await navigator.clipboard.writeText(GEM_INSTRUCTIONS_TEXT);
+      setCopiedGemInstructions(true);
+      onNotify(
+        'Đã sao chép Gem Instructions! Dán vào ô "Hướng dẫn" khi tạo Gem trên Gemini Web.',
+        'success',
+      );
+      setTimeout(() => setCopiedGemInstructions(false), 2200);
+    } catch {
+      onNotify(
+        'Trình duyệt chặn clipboard tự động, vui lòng mở tệp 01-GEM-INSTRUCTIONS.md.',
         'error',
       );
     }
@@ -837,7 +865,157 @@ export function DecksAndImportView({
 
       {/* TAB 3: TẠO PROMPT & CÔNG THỨC CHO GEMINI WEB */}
       {activeSubTab === 'prompt' && (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+        <div className="space-y-5">
+          {/* Skill tạo đề riêng trên Gemini Web (Google Gem) */}
+          <section className="bg-white border border-blue-200 rounded-2xl shadow-2xs overflow-hidden">
+            <div className="p-5 bg-gradient-to-r from-blue-50/80 via-white to-indigo-50/60 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+              <div className="flex items-start gap-3.5">
+                <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
+                  <Bot className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-base font-bold text-slate-900">
+                      Skill tạo đề riêng trên Gemini Web (Google Gem)
+                    </h2>
+                    <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[11px] font-bold">
+                      Cài 1 lần · Dùng mãi mãi
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-600 mt-1 max-w-3xl">
+                    {GEM_DESCRIPTION}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleCopyGemInstructions}
+                  className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  {copiedGemInstructions ? (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Đã copy Gem Instructions!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Copy Gem Instructions</span>
+                    </>
+                  )}
+                </button>
+
+                <a
+                  href="https://gemini.google.com/gems/create"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 text-blue-600" />
+                  <span>Mở Gemini Gem Manager</span>
+                </a>
+
+                <button
+                  type="button"
+                  onClick={() => setShowGemDetails((v) => !v)}
+                  className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  aria-expanded={showGemDetails}
+                >
+                  {showGemDetails ? (
+                    <>
+                      <ChevronDown className="w-3.5 h-3.5" />
+                      <span>Thu gọn</span>
+                    </>
+                  ) : (
+                    <>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                      <span>Tệp Knowledge &amp; Lệnh tắt</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {showGemDetails && (
+              <div className="p-5 border-t border-slate-100 grid grid-cols-1 xl:grid-cols-12 gap-5 bg-white">
+                {/* Knowledge files download */}
+                <div className="xl:col-span-7 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                      1. Tải các tệp cấu hình Gem ({GEM_NAME})
+                    </h3>
+                    <span className="text-[11px] text-slate-500">
+                      Tải 3 tệp Knowledge đính kèm vào mục Kiến thức trên Gemini Web
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {GEM_KNOWLEDGE_FILES.map((file) => (
+                      <a
+                        key={file.filename}
+                        href={`${import.meta.env.BASE_URL}gemini-gem/${file.filename}`}
+                        download={file.filename}
+                        className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-blue-50/60 hover:border-blue-300 transition-colors flex items-start justify-between gap-2.5 group"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
+                                file.role === 'knowledge'
+                                  ? 'bg-indigo-100 text-indigo-800'
+                                  : file.role === 'instructions'
+                                    ? 'bg-blue-100 text-blue-800'
+                                    : 'bg-emerald-100 text-emerald-800'
+                              }`}
+                            >
+                              {file.role === 'knowledge'
+                                ? 'Knowledge'
+                                : file.role === 'instructions'
+                                  ? 'Instructions'
+                                  : 'Hướng dẫn'}
+                            </span>
+                            <span className="text-xs font-mono font-bold text-slate-900 truncate">
+                              {file.title}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-600 mt-1 line-clamp-2">
+                            {file.description}
+                          </p>
+                        </div>
+                        <Download className="w-4 h-4 text-slate-400 group-hover:text-blue-600 shrink-0 mt-0.5" />
+                      </a>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Quick commands cheat-sheet */}
+                <div className="xl:col-span-5 space-y-3">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                    2. Gõ lệnh tắt trong Gem (bật Canvas)
+                  </h3>
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/60 divide-y divide-slate-200/70">
+                    {GEM_QUICK_COMMANDS.map((item) => (
+                      <div
+                        key={item.cmd}
+                        className="px-3.5 py-2 flex items-start gap-2.5 text-xs"
+                      >
+                        <code className="px-2 py-0.5 rounded-md bg-slate-900 text-slate-100 font-mono text-[11px] font-semibold shrink-0">
+                          {item.cmd}
+                        </code>
+                        <span className="text-slate-700 leading-snug">
+                          {item.desc}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </section>
+
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
           {/* Left 7 cols: Builder controls */}
           <div className="xl:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 shadow-2xs space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1126,6 +1304,7 @@ export function DecksAndImportView({
                 </div>
               )}
             </div>
+          </div>
           </div>
         </div>
       )}

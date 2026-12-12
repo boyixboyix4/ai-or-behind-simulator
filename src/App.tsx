@@ -6,16 +6,21 @@ import type {
   ExamDeck,
   ExamMode,
   ExamQuestion,
+  VocabContextRef,
+  VocabEntry,
   WrongBankEntry,
 } from './types/exam';
 import {
+  bulkImportVocabMeanings,
   clearActiveSession,
   deleteDeck,
+  deleteVocabEntry,
   exportFullBackup,
   getActiveSession,
   getAttempts,
   getDecks,
   getQuestionNotes,
+  getVocabBank,
   getWrongBank,
   importFullBackup,
   markWrongMastered,
@@ -24,11 +29,16 @@ import {
   saveDeck,
   saveQuestionNote,
   seedStarterDecksIfNeeded,
+  syncVocabFromExam,
+  toggleVocabMastered,
+  updateVocabEntry,
   updateWrongBankFromAttempt,
+  upsertVocabEntry,
 } from './storage/db';
 import { STARTER_DECKS } from './data/sampleDecks';
 import { buildWeaknessRemediationPrompt } from './data/geminiPromptBuilder';
 import { ExamRunner } from './components/exam/ExamRunner';
+import { ExamReviewView } from './components/exam/ExamReviewView';
 import { ScoreReportView } from './components/exam/ScoreReportView';
 import { Sidebar } from './components/portal/Sidebar';
 import { OverviewView } from './components/portal/OverviewView';
@@ -37,6 +47,7 @@ import {
   type PromptBuilderPreset,
 } from './components/portal/DecksAndImportView';
 import { PracticeRoomView } from './components/portal/PracticeRoomView';
+import { VocabBankView } from './components/portal/VocabBankView';
 import { SyllabusCoverageView } from './components/portal/SyllabusCoverageView';
 import {
   PreExamModal,
@@ -52,7 +63,7 @@ import {
   type PreExamConfig,
 } from './components/portal/portalUtils';
 
-type AppScreen = 'portal' | 'exam' | 'report';
+type AppScreen = 'portal' | 'exam' | 'report' | 'review';
 
 interface ToastItem {
   id: number;
@@ -64,6 +75,7 @@ const TAB_BREADCRUMB: Record<PortalNavTab, string> = {
   overview: 'Tổng quan',
   decks: 'Bài tập & thi',
   practice: 'Phòng luyện',
+  vocab: 'Sổ từ vựng',
   syllabus: 'Khung 45 Mục tiêu',
 };
 
@@ -72,6 +84,10 @@ function reconstructDeckForAttempt(
   decks: ExamDeck[],
   wrongBank: WrongBankEntry[],
 ): ExamDeck {
+  if (attempt.deckSnapshot && attempt.deckSnapshot.questions.length > 0) {
+    return attempt.deckSnapshot;
+  }
+
   const existing = decks.find((d) => d.id === attempt.deckId);
   if (existing && existing.questions.length > 0) {
     // Preserve exact question subset if attempt was a slice/mix of a deck
@@ -131,6 +147,9 @@ export default function App() {
   const [notes, setNotes] = useState<Record<string, string>>(() =>
     getQuestionNotes(),
   );
+  const [vocabBank, setVocabBank] = useState<VocabEntry[]>(() =>
+    getVocabBank(),
+  );
 
   const [screen, setScreen] = useState<AppScreen>('portal');
   const [navTab, setNavTab] = useState<PortalNavTab>('overview');
@@ -147,6 +166,7 @@ export default function App() {
     result: ExamAttemptResult;
     deck: ExamDeck;
   } | null>(null);
+  const [reviewStartIndex, setReviewStartIndex] = useState(0);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const notify = useCallback(
@@ -166,6 +186,7 @@ export default function App() {
     setActiveSession(getActiveSession());
     setWrongBank(getWrongBank());
     setNotes(getQuestionNotes());
+    setVocabBank(getVocabBank());
   }, []);
 
   useEffect(() => {
@@ -183,6 +204,7 @@ export default function App() {
         answers: {},
         flaggedReview: [],
         checkedInTraining: [],
+        sessionNotes: {},
         remainingSeconds: Math.max(1, deck.durationMinutes) * 60,
         elapsedSeconds: 0,
         startedAt: now,
@@ -217,19 +239,32 @@ export default function App() {
 
   const handleFinishExam = useCallback(
     (result: ExamAttemptResult, finalSession: ActiveExamSession) => {
-      const nextAttempts = saveAttempt(result);
-      const nextWrong = updateWrongBankFromAttempt(finalSession.deck, result);
+      const sessionNotes = finalSession.sessionNotes ?? {};
+      const vocabSync = syncVocabFromExam(finalSession.deck, sessionNotes, result.id);
+      const enrichedResult: ExamAttemptResult = {
+        ...result,
+        deckSnapshot: result.deckSnapshot ?? finalSession.deck,
+        sessionNotes,
+        vocabTermIds: vocabSync.touchedIds,
+      };
+      const nextAttempts = saveAttempt(enrichedResult);
+      const nextWrong = updateWrongBankFromAttempt(finalSession.deck, enrichedResult);
       clearActiveSession();
       setAttempts(nextAttempts);
       setWrongBank(nextWrong);
+      setVocabBank(vocabSync.nextBank);
       setActiveSession(null);
-      setReportState({ result, deck: finalSession.deck });
+      setReportState({ result: enrichedResult, deck: finalSession.deck });
       setScreen('report');
+      const vocabSuffix =
+        vocabSync.touchedIds.length > 0
+          ? ` · Đã tổng hợp ${vocabSync.touchedIds.length} từ vựng mới.`
+          : '';
       notify(
-        result.passed
-          ? `Chúc mừng! Bạn đạt ${result.scaledScore}/1000 điểm.`
-          : `Hoàn thành bài thi với ${result.scaledScore}/1000 điểm.`,
-        result.passed ? 'success' : 'info',
+        (enrichedResult.passed
+          ? `Chúc mừng! Bạn đạt ${enrichedResult.scaledScore}/1000 điểm.`
+          : `Hoàn thành bài thi với ${enrichedResult.scaledScore}/1000 điểm.`) + vocabSuffix,
+        enrichedResult.passed ? 'success' : 'info',
       );
     },
     [notify],
@@ -361,6 +396,66 @@ export default function App() {
     setScreen('report');
   };
 
+  const handleOpenAttemptOriginalReview = (
+    attempt: ExamAttemptResult,
+    startIndex = 0,
+  ) => {
+    const deck = reconstructDeckForAttempt(attempt, decks, wrongBank);
+    setReportState({ result: attempt, deck });
+    setReviewStartIndex(startIndex);
+    setScreen('review');
+  };
+
+  const handleAddVocab = (term: string, meaning: string, note?: string) => {
+    const next = upsertVocabEntry(term, meaning, undefined, note);
+    setVocabBank(next);
+    notify(`Đã lưu từ "${term.trim()}" vào Sổ từ vựng.`, 'success');
+  };
+
+  const handleUpdateVocab = (
+    id: string,
+    patch: Partial<Pick<VocabEntry, 'term' | 'meaning' | 'note' | 'mastered'>>,
+  ) => {
+    const next = updateVocabEntry(id, patch);
+    setVocabBank(next);
+  };
+
+  const handleToggleVocabMastered = (id: string, mastered: boolean) => {
+    const next = toggleVocabMastered(id, mastered);
+    setVocabBank(next);
+  };
+
+  const handleDeleteVocab = (id: string) => {
+    const next = deleteVocabEntry(id);
+    setVocabBank(next);
+    notify('Đã xóa từ khỏi Sổ từ vựng.', 'info');
+  };
+
+  const handleBulkImportVocab = (pastedText: string) => {
+    const res = bulkImportVocabMeanings(pastedText, true);
+    setVocabBank(res.nextBank);
+    return { updatedCount: res.updatedCount, createdCount: res.createdCount };
+  };
+
+  const handleCaptureTermFromReview = (term: string, context: VocabContextRef) => {
+    const next = upsertVocabEntry(term, '', context);
+    setVocabBank(next);
+    const matched = next.find(
+      (v) => v.term.toLowerCase() === term.trim().toLowerCase(),
+    );
+    if (matched && reportState && context.attemptId === reportState.result.id) {
+      const prevIds = reportState.result.vocabTermIds ?? [];
+      if (!prevIds.includes(matched.id)) {
+        const updatedResult: ExamAttemptResult = {
+          ...reportState.result,
+          vocabTermIds: [...prevIds, matched.id],
+        };
+        setAttempts(saveAttempt(updatedResult));
+        setReportState({ ...reportState, result: updatedResult });
+      }
+    }
+  };
+
   const handleCopyRemediationPrompt = async () => {
     if (!reportState) return;
     const weakObjectives = reportState.result.objectiveBreakdown
@@ -401,6 +496,7 @@ export default function App() {
   };
 
   const activeWrongCount = wrongBank.filter((w) => !w.mastered).length;
+  const activeVocabCount = vocabBank.filter((v) => !v.mastered).length;
 
   return (
     <div className="min-h-screen bg-[#F4F7FC] text-slate-900">
@@ -423,7 +519,18 @@ export default function App() {
             result={reportState.result}
             deck={reportState.deck}
             notes={notes}
+            vocabBank={vocabBank}
             onBackToPortal={() => setScreen('portal')}
+            onOpenOriginalReview={(startIndex = 0) => {
+              setReviewStartIndex(startIndex);
+              setScreen('review');
+            }}
+            onOpenVocabBank={() => {
+              setScreen('portal');
+              setNavTab('vocab');
+            }}
+            onUpdateVocab={handleUpdateVocab}
+            onToggleVocabMastered={handleToggleVocabMastered}
             onRetryWrong={handleRetryWrongFromReport}
             onRetakeAll={() =>
               handleOpenPreExam(
@@ -433,8 +540,23 @@ export default function App() {
               )
             }
             onCopyRemediationPrompt={handleCopyRemediationPrompt}
+            onNotify={notify}
           />
         </div>
+      )}
+
+      {/* SCREEN: ORIGINAL EXAM REVIEW */}
+      {screen === 'review' && reportState && (
+        <ExamReviewView
+          result={reportState.result}
+          deck={reportState.deck}
+          initialIndex={reviewStartIndex}
+          notes={notes}
+          vocabBank={vocabBank}
+          onBackToReport={() => setScreen('report')}
+          onBackToPortal={() => setScreen('portal')}
+          onCaptureTermFromReview={handleCaptureTermFromReview}
+        />
       )}
 
       {/* SCREEN: PORTAL SHELL */}
@@ -445,6 +567,7 @@ export default function App() {
             onSelectTab={(tab) => setNavTab(tab)}
             totalDecks={decks.length}
             activeWrongCount={activeWrongCount}
+            activeVocabCount={activeVocabCount}
             onExportBackup={handleExportBackup}
             onImportBackupFile={handleImportBackupFile}
           />
@@ -482,6 +605,9 @@ export default function App() {
                 onDiscardSession={handleDiscardSession}
                 onOpenPreExam={(deck, mode) => handleOpenPreExam(deck, mode)}
                 onOpenAttemptReport={handleOpenAttemptReport}
+                onOpenAttemptOriginalReview={(attempt) =>
+                  handleOpenAttemptOriginalReview(attempt, 0)
+                }
                 onNavigateTab={(tab) => setNavTab(tab)}
                 onQuickStartTrackMix={handleQuickStartTrackMix}
               />
@@ -515,6 +641,18 @@ export default function App() {
                   setNavTab('decks');
                   setDecksSubTab('prompt');
                 }}
+                onNotify={notify}
+              />
+            )}
+
+            {navTab === 'vocab' && (
+              <VocabBankView
+                vocabBank={vocabBank}
+                onAddVocab={handleAddVocab}
+                onUpdateVocab={handleUpdateVocab}
+                onToggleMastered={handleToggleVocabMastered}
+                onDeleteVocab={handleDeleteVocab}
+                onBulkImportMeanings={handleBulkImportVocab}
                 onNotify={notify}
               />
             )}

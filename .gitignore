@@ -3,8 +3,9 @@ node_modules/
 dist/
 *.tsbuildinfo
 
-# Local private contest research & agent configs (DO NOT PUBLISH)
+# Local private contest research, generated question banks & agent configs (DO NOT PUBLISH)
 ai-or-behind-research/
+generated-bank/
 .agents/
 AGENTS.md
 

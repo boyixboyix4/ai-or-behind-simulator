@@ -123,10 +123,22 @@ export function MultipleChoiceQuestionView({
                 {isSelected && <Check className="h-3.5 w-3.5 stroke-[2.5]" />}
               </span>
               <div className="flex-1 min-w-0">
-                <div className={`leading-relaxed ${textSize}`}>{opt.text}</div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className={`leading-relaxed ${textSize}`}>{opt.text}</div>
+                  {showFeedback && isSelected && isCorrectOption && (
+                    <span className="inline-flex items-center rounded-full border border-emerald-300 bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                      Bạn chọn · Đúng
+                    </span>
+                  )}
+                  {showFeedback && isSelected && !isCorrectOption && (
+                    <span className="inline-flex items-center rounded-full border border-rose-300 bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-800">
+                      Bạn chọn · Sai
+                    </span>
+                  )}
+                </div>
                 {showFeedback && isCorrectOption && !isSelected && (
                   <span className="mt-1 inline-block text-xs font-semibold text-amber-700">
-                    Đáp án đúng bị bỏ sót
+                    Đáp án đúng (bạn chưa chọn)
                   </span>
                 )}
                 {showFeedback && distractorNote && (isSelected || isCorrectOption) && (

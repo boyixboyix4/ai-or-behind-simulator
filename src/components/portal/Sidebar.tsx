@@ -3,6 +3,7 @@ import {
   LayoutDashboard,
   BookOpenCheck,
   Dumbbell,
+  Languages,
   Network,
   Download,
   Upload,
@@ -16,6 +17,7 @@ export interface SidebarProps {
   onSelectTab: (tab: PortalNavTab) => void;
   totalDecks: number;
   activeWrongCount: number;
+  activeVocabCount: number;
   onExportBackup: () => void;
   onImportBackupFile: (file: File) => void;
 }
@@ -45,6 +47,12 @@ const NAV_ITEMS: {
     icon: Dumbbell,
   },
   {
+    id: 'vocab',
+    label: 'Sổ từ vựng',
+    sublabel: 'Từ mới & Flashcard',
+    icon: Languages,
+  },
+  {
     id: 'syllabus',
     label: 'Khung 45 Mục tiêu',
     sublabel: 'Gen AI & ITS-307',
@@ -57,6 +65,7 @@ export function Sidebar({
   onSelectTab,
   totalDecks,
   activeWrongCount,
+  activeVocabCount,
   onExportBackup,
   onImportBackupFile,
 }: SidebarProps) {
@@ -99,7 +108,7 @@ export function Sidebar({
             </button>
           </div>
         </div>
-        <nav className="grid grid-cols-2 sm:grid-cols-4 gap-1.5" aria-label="Điều hướng di động">
+        <nav className="grid grid-cols-2 sm:grid-cols-5 gap-1.5" aria-label="Điều hướng di động">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
@@ -184,6 +193,17 @@ export function Sidebar({
                         }`}
                       >
                         {activeWrongCount}
+                      </span>
+                    )}
+                    {item.id === 'vocab' && activeVocabCount > 0 && (
+                      <span
+                        className={`text-[11px] font-semibold px-1.5 py-0.5 rounded-full tabular-nums ${
+                          isActive
+                            ? 'bg-white text-indigo-700'
+                            : 'bg-indigo-50 text-indigo-700 border border-indigo-200'
+                        }`}
+                      >
+                        {activeVocabCount}
                       </span>
                     )}
                   </div>

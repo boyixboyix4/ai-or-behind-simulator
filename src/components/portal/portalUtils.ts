@@ -8,7 +8,7 @@ import type {
 } from '../../types/exam';
 import { SYLLABUS_TRACKS } from '../../data/syllabus';
 
-export type PortalNavTab = 'overview' | 'decks' | 'practice' | 'syllabus';
+export type PortalNavTab = 'overview' | 'decks' | 'practice' | 'vocab' | 'syllabus';
 export type DecksSubTab = 'library' | 'import' | 'sandbox' | 'prompt';
 
 export interface PreExamConfig {

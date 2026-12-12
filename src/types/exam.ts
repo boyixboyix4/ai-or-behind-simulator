@@ -229,6 +229,12 @@ export interface ExamAttemptResult {
   objectiveBreakdown: ObjectiveBreakdown[];
   wrongQuestionIds: string[];
   answers: AnswerMap;
+  /** Snapshot of the exact exam deck taken in this attempt (for faithful Original Exam Review). */
+  deckSnapshot?: ExamDeck;
+  /** Raw question notes captured during this attempt (keyed by questionId). */
+  sessionNotes?: Record<string, string>;
+  /** Normalized vocabulary term IDs captured during this attempt. */
+  vocabTermIds?: string[];
 }
 
 export interface ActiveExamSession {
@@ -239,11 +245,36 @@ export interface ActiveExamSession {
   answers: AnswerMap;
   flaggedReview: string[];
   checkedInTraining: string[];
+  /** Per-session vocabulary notes keyed by questionId (prevents cross-deck q-01 collisions). */
+  sessionNotes?: Record<string, string>;
   remainingSeconds: number;
   elapsedSeconds: number;
   startedAt: string;
   lastSavedAt: string;
   view: 'exam' | 'summary';
+}
+
+export interface VocabContextRef {
+  attemptId?: string;
+  deckId: string;
+  deckTitle: string;
+  questionId: string;
+  questionNumber: number;
+  objectiveId?: string;
+  promptSnippet: string;
+  addedAt: string;
+}
+
+export interface VocabEntry {
+  id: string;
+  term: string;
+  meaning: string;
+  note?: string;
+  mastered: boolean;
+  encounterCount: number;
+  contexts: VocabContextRef[];
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface WrongBankEntry {
@@ -280,6 +311,7 @@ export interface AppBackupPayload {
   attempts: ExamAttemptResult[];
   wrongBank: WrongBankEntry[];
   questionNotes: Record<string, string>;
+  vocabBank?: VocabEntry[];
 }
 
 export interface SyllabusObjective {

@@ -2,11 +2,15 @@ import {
   AlertCircle,
   ArrowLeft,
   Award,
+  BookMarked,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Clock,
   Copy,
+  Download,
+  ExternalLink,
+  Eye,
   Lightbulb,
   RotateCcw,
   Sparkles,
@@ -16,17 +20,38 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { getDomainTitle, getObjectiveInfo } from '../../data/syllabus';
-import type { ExamAttemptResult, ExamDeck, ExamQuestion } from '../../types/exam';
+import {
+  buildVocabExportText,
+  buildVocabGeminiPrompt,
+  extractVocabFromExamNotes,
+  getCambridgeDictionaryUrl,
+  getGoogleTranslateUrl,
+} from '../../engine/vocab';
+import type {
+  ExamAttemptResult,
+  ExamDeck,
+  ExamQuestion,
+  VocabEntry,
+} from '../../types/exam';
 import { buildAnswerDiff, formatMMSS, QUESTION_TYPE_LABELS } from './answerFormatters';
 
 export interface ScoreReportViewProps {
   result: ExamAttemptResult;
   deck: ExamDeck;
   notes: Record<string, string>;
+  vocabBank: VocabEntry[];
   onBackToPortal: () => void;
+  onOpenOriginalReview: (startIndex?: number) => void;
+  onOpenVocabBank: () => void;
+  onUpdateVocab: (
+    id: string,
+    patch: Partial<Pick<VocabEntry, 'term' | 'meaning' | 'note' | 'mastered'>>,
+  ) => void;
+  onToggleVocabMastered: (id: string, mastered: boolean) => void;
   onRetryWrong: (wrongQuestions: ExamQuestion[]) => void;
   onRetakeAll: () => void;
   onCopyRemediationPrompt: () => void;
+  onNotify: (msg: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
 type ReviewFilter = 'all' | 'wrong' | 'correct' | 'unanswered';
@@ -35,14 +60,96 @@ export function ScoreReportView({
   result,
   deck,
   notes,
+  vocabBank,
   onBackToPortal,
+  onOpenOriginalReview,
+  onOpenVocabBank,
+  onUpdateVocab,
+  onToggleVocabMastered,
   onRetryWrong,
   onRetakeAll,
   onCopyRemediationPrompt,
+  onNotify,
 }: ScoreReportViewProps) {
   const [filter, setFilter] = useState<ReviewFilter>('all');
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const [editingVocabId, setEditingVocabId] = useState<string | null>(null);
+  const [meaningDraft, setMeaningDraft] = useState('');
+
+  const effectiveNotes = result.sessionNotes ?? notes;
+
+  // Build vocabulary entries captured during this specific exam attempt
+  const sessionVocabEntries = useMemo(() => {
+    const bankById = new Map(vocabBank.map((v) => [v.id, v]));
+    const orderedIds: string[] = [];
+    const seen = new Set<string>();
+
+    if (Array.isArray(result.vocabTermIds) && result.vocabTermIds.length > 0) {
+      for (const id of result.vocabTermIds) {
+        if (!seen.has(id)) {
+          seen.add(id);
+          orderedIds.push(id);
+        }
+      }
+    }
+
+    const extracted = extractVocabFromExamNotes(deck, effectiveNotes, result.id);
+    const extractedMap = new Map(extracted.map((item) => [item.id, item]));
+    for (const item of extracted) {
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        orderedIds.push(item.id);
+      }
+    }
+
+    return orderedIds
+      .map((id): VocabEntry | null => {
+        const fromBank = bankById.get(id);
+        if (fromBank) return fromBank;
+        const fromExtract = extractedMap.get(id);
+        if (!fromExtract) return null;
+        return {
+          id: fromExtract.id,
+          term: fromExtract.term,
+          meaning: fromExtract.meaning,
+          mastered: false,
+          encounterCount: 1,
+          contexts: [fromExtract.context],
+          createdAt: result.finishedAt,
+          updatedAt: result.finishedAt,
+        };
+      })
+      .filter((v): v is VocabEntry => Boolean(v));
+  }, [vocabBank, result.vocabTermIds, result.id, result.finishedAt, deck, effectiveNotes]);
+
+  const handleCopyVocabGeminiPrompt = async () => {
+    if (sessionVocabEntries.length === 0) return;
+    const prompt = buildVocabGeminiPrompt(sessionVocabEntries);
+    try {
+      await navigator.clipboard.writeText(prompt);
+      onNotify(
+        `Đã copy Prompt Gemini dịch & giải thích ${sessionVocabEntries.length} từ mới!`,
+        'success',
+      );
+    } catch {
+      onNotify('Không thể copy tự động vào clipboard.', 'error');
+    }
+  };
+
+  const handleCopyVocabTsv = async () => {
+    if (sessionVocabEntries.length === 0) return;
+    const text = buildVocabExportText(sessionVocabEntries, 'tsv');
+    try {
+      await navigator.clipboard.writeText(text);
+      onNotify(
+        `Đã copy ${sessionVocabEntries.length} từ định dạng Quizlet/Anki (TSV)!`,
+        'success',
+      );
+    } catch {
+      onNotify('Không thể copy tự động vào clipboard.', 'error');
+    }
+  };
 
   const passScore = deck.passScore ?? 700;
   const wrongQuestions = useMemo(
@@ -122,6 +229,14 @@ export function ScoreReportView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onOpenOriginalReview(0)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 px-3.5 py-2 text-xs sm:text-sm font-semibold text-indigo-900 cursor-pointer"
+            >
+              <Eye className="h-4 w-4" />
+              <span>Coi lại bài làm gốc</span>
+            </button>
             {wrongQuestions.length > 0 && (
               <button
                 type="button"
@@ -335,6 +450,187 @@ export function ScoreReportView({
           </div>
         </div>
 
+        {/* Vocabulary Summary Captured During This Exam */}
+        <div className="rounded-xl border border-indigo-200 bg-white p-5 shadow-xs space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <BookMarked className="h-5 w-5 text-indigo-600" />
+                <h2 className="text-base font-bold text-slate-900">
+                  Từ vựng mới tổng hợp từ bài thi này ({sessionVocabEntries.length})
+                </h2>
+              </div>
+              <p className="text-xs text-slate-500 mt-1">
+                Toàn bộ từ bạn ghi chú hoặc bôi đen trong lúc làm bài đã được gom tự động vào Sổ từ vựng để ôn tập.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {sessionVocabEntries.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleCopyVocabGeminiPrompt}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 text-xs font-semibold text-blue-800 cursor-pointer"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span>Copy Prompt Gemini dịch cả danh sách</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCopyVocabTsv}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>Copy Quizlet / Anki</span>
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={onOpenVocabBank}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+              >
+                <BookMarked className="h-3.5 w-3.5" />
+                <span>Mở Sổ từ vựng &amp; Flashcard</span>
+              </button>
+            </div>
+          </div>
+
+          {sessionVocabEntries.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50/70 px-4 py-4 text-xs text-slate-500">
+              Bạn chưa ghi chú từ vựng nào trong bài thi này. Mẹo: Khi làm bài hoặc khi <strong>Coi lại bài làm gốc</strong>, bạn có thể bôi đen từ tiếng Anh trên đề rồi bấm <strong>&ldquo;Lưu từ mới&rdquo;</strong> để tự động gom vào đây.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {sessionVocabEntries.map((entry) => {
+                const isEditing = editingVocabId === entry.id;
+                const ctx =
+                  entry.contexts.find((c) => c.attemptId === result.id) ??
+                  entry.contexts[0];
+                return (
+                  <div
+                    key={entry.id}
+                    className="rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 flex flex-col justify-between gap-2.5"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-sm font-bold text-slate-900">
+                            {entry.term}
+                          </span>
+                          {ctx && (
+                            <span className="rounded bg-slate-200/80 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                              Câu {ctx.questionNumber}
+                              {ctx.objectiveId ? ` · Obj ${ctx.objectiveId}` : ''}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5 text-[11px]">
+                          <a
+                            href={getCambridgeDictionaryUrl(entry.term)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-0.5 rounded border border-slate-200 bg-white hover:border-blue-300 px-1.5 py-0.5 font-medium text-blue-700"
+                          >
+                            <span>Cambridge</span>
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                          <a
+                            href={getGoogleTranslateUrl(entry.term)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-0.5 rounded border border-slate-200 bg-white hover:border-emerald-300 px-1.5 py-0.5 font-medium text-emerald-700"
+                          >
+                            <span>Dịch</span>
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        </div>
+                      </div>
+
+                      {isEditing ? (
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            value={meaningDraft}
+                            onChange={(e) => setMeaningDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                onUpdateVocab(entry.id, {
+                                  meaning: meaningDraft.trim(),
+                                });
+                                setEditingVocabId(null);
+                              } else if (e.key === 'Escape') {
+                                setEditingVocabId(null);
+                              }
+                            }}
+                            autoFocus
+                            placeholder="Nhập nghĩa tiếng Việt..."
+                            className="flex-1 rounded-lg border border-blue-400 bg-white px-2.5 py-1 text-xs leading-relaxed text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onUpdateVocab(entry.id, {
+                                meaning: meaningDraft.trim(),
+                              });
+                              setEditingVocabId(null);
+                            }}
+                            className="rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white cursor-pointer"
+                          >
+                            Lưu
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center justify-between gap-2">
+                          {entry.meaning ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingVocabId(entry.id);
+                                setMeaningDraft(entry.meaning);
+                              }}
+                              title="Nhấn để sửa nghĩa"
+                              className="text-left text-xs font-medium text-slate-700 hover:text-blue-700 cursor-pointer"
+                            >
+                              {entry.meaning}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingVocabId(entry.id);
+                                setMeaningDraft('');
+                              }}
+                              className="text-xs font-semibold text-amber-700 hover:underline cursor-pointer"
+                            >
+                              + Điền nghĩa tiếng Việt
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onToggleVocabMastered(entry.id, !entry.mastered)
+                            }
+                            className={`shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-semibold cursor-pointer ${
+                              entry.mastered
+                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
+                            }`}
+                          >
+                            {entry.mastered ? 'Đã thuộc ✓' : 'Chưa thuộc'}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
         {/* Question Review List */}
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -374,7 +670,7 @@ export function ScoreReportView({
             {filteredItems.map(({ q, index, qResult, answered, isCorrect }) => {
               const isExpanded = Boolean(expandedIds[q.id]);
               const diff = buildAnswerDiff(q, result.answers[q.id]);
-              const note = notes[q.id];
+              const note = effectiveNotes[q.id];
               const objInfo = getObjectiveInfo(result.track, q.objectiveId);
 
               return (
@@ -420,13 +716,34 @@ export function ScoreReportView({
                         <p className="mt-1 text-sm font-medium text-slate-900">{q.prompt}</p>
                       </div>
                     </div>
-                    <span className="shrink-0 text-slate-500 mt-1">
-                      {isExpanded ? (
-                        <ChevronUp className="h-4 w-4" />
-                      ) : (
-                        <ChevronDown className="h-4 w-4" />
-                      )}
-                    </span>
+                    <div className="flex items-center gap-2 shrink-0 mt-0.5">
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenOriginalReview(index);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            onOpenOriginalReview(index);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1 text-xs font-semibold text-indigo-800 cursor-pointer"
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                        <span>Xem câu gốc</span>
+                      </span>
+                      <span className="text-slate-500">
+                        {isExpanded ? (
+                          <ChevronUp className="h-4 w-4" />
+                        ) : (
+                          <ChevronDown className="h-4 w-4" />
+                        )}
+                      </span>
+                    </div>
                   </button>
 
                   {isExpanded && (

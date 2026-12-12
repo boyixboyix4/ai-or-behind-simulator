@@ -21,6 +21,7 @@ export interface NavigationBarProps {
   totalQuestions: number;
   isFlagged: boolean;
   hasNote: boolean;
+  noteWordCount?: number;
   isCheckedInTraining: boolean;
   fontSize: 'normal' | 'large';
   highContrast: boolean;
@@ -42,6 +43,7 @@ export function NavigationBar({
   totalQuestions,
   isFlagged,
   hasNote,
+  noteWordCount = 0,
   isCheckedInTraining,
   fontSize,
   highContrast,
@@ -113,11 +115,16 @@ export function NavigationBar({
           <button
             type="button"
             onClick={onOpenNote}
-            className={`relative inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs sm:text-sm font-medium transition-colors cursor-pointer ${baseBtn}`}
+            title="Sổ từ vựng & ghi chú câu này (Alt+N)"
+            className={`relative inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
+              hasNote
+                ? 'border-blue-500 bg-blue-50 text-blue-800 hover:bg-blue-100'
+                : baseBtn
+            }`}
           >
             <StickyNote className="h-4 w-4" />
-            <span>Ghi chú</span>
-            {hasNote && (
+            <span>{noteWordCount > 0 ? `Sổ từ (${noteWordCount})` : 'Sổ từ / Note'}</span>
+            {hasNote && noteWordCount === 0 && (
               <span className="h-2 w-2 rounded-full bg-blue-600" aria-label="Có ghi chú" />
             )}
           </button>

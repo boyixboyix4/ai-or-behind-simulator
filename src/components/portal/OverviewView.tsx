@@ -11,6 +11,8 @@ import {
   Sparkles,
   CheckCircle2,
   XCircle,
+  Eye,
+  FileText,
 } from 'lucide-react';
 import type {
   ActiveExamSession,
@@ -36,6 +38,7 @@ export interface OverviewViewProps {
   onDiscardSession: () => void;
   onOpenPreExam: (deck: ExamDeck, mode: ExamMode) => void;
   onOpenAttemptReport: (attempt: ExamAttemptResult) => void;
+  onOpenAttemptOriginalReview: (attempt: ExamAttemptResult) => void;
   onNavigateTab: (tab: PortalNavTab) => void;
   onQuickStartTrackMix: (
     track: 'GEN_AI' | 'ITS_AI',
@@ -52,6 +55,7 @@ export function OverviewView({
   onDiscardSession,
   onOpenPreExam,
   onOpenAttemptReport,
+  onOpenAttemptOriginalReview,
   onNavigateTab,
   onQuickStartTrackMix,
 }: OverviewViewProps) {
@@ -399,7 +403,8 @@ export function OverviewView({
                   <th className="py-3 px-4">Điểm (/1000)</th>
                   <th className="py-3 px-4">Đúng / Tổng</th>
                   <th className="py-3 px-4">Thời gian</th>
-                  <th className="py-3 px-5 text-right">Hoàn thành</th>
+                  <th className="py-3 px-4">Hoàn thành</th>
+                  <th className="py-3 px-5 text-right">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
@@ -418,7 +423,7 @@ export function OverviewView({
                           ) : (
                             <XCircle className="w-4 h-4 text-rose-500 shrink-0" />
                           )}
-                          <span className="truncate max-w-[260px]">
+                          <span className="truncate max-w-[240px]">
                             {attempt.deckTitle}
                           </span>
                         </div>
@@ -452,8 +457,31 @@ export function OverviewView({
                       <td className="py-3.5 px-4 tabular-nums text-slate-600">
                         {formatSecondsClock(attempt.elapsedSeconds)}
                       </td>
-                      <td className="py-3.5 px-5 text-right text-xs text-slate-500 tabular-nums">
+                      <td className="py-3.5 px-4 text-xs text-slate-500 tabular-nums whitespace-nowrap">
                         {formatDateTimeVi(attempt.finishedAt)}
+                      </td>
+                      <td
+                        className="py-3.5 px-5 text-right whitespace-nowrap"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onOpenAttemptReport(attempt)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer"
+                          >
+                            <FileText className="w-3.5 h-3.5 text-blue-600" />
+                            <span>Báo cáo</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onOpenAttemptOriginalReview(attempt)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1.5 text-xs font-semibold text-indigo-800 cursor-pointer"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Bài làm gốc</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );

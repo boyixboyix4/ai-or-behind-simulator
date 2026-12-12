@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getDomainTitle, getObjectiveInfo } from '../../data/syllabus';
 import { gradeExam, gradeQuestion, isQuestionComplete } from '../../engine/grader';
 import { createEmptyAnswer } from '../../engine/normalizer';
+import { appendTermToNote, parseVocabNoteText } from '../../engine/vocab';
 import type {
   ActiveExamSession,
   ExamAttemptResult,
@@ -16,6 +17,7 @@ import { NavigationBar } from './NavigationBar';
 import { QuestionNotePopover } from './QuestionNotePopover';
 import { QuestionRenderer } from './questions/QuestionRenderer';
 import { SplitExhibitPane } from './SplitExhibitPane';
+import { TextSelectionVocabBar } from './TextSelectionVocabBar';
 
 export interface ExamRunnerProps {
   session: ActiveExamSession;
@@ -76,13 +78,18 @@ export function ExamRunner({
       elapsedSeconds: clockRef.current.elapsedSeconds,
       remainingSeconds: clockRef.current.remainingSeconds,
     };
-    const result = gradeExam(
+    const graded = gradeExam(
       latestSession.deck,
       latestSession.answers,
       latestSession.elapsedSeconds,
       latestSession.mode,
       latestSession.startedAt,
     );
+    const result: ExamAttemptResult = {
+      ...graded,
+      deckSnapshot: latestSession.deck,
+      sessionNotes: { ...(latestSession.sessionNotes ?? {}) },
+    };
     onFinishRef.current(result, latestSession);
   }, []);
 
@@ -225,6 +232,9 @@ export function ExamRunner({
       } else if (key === 'r') {
         e.preventDefault();
         handleToggleFlag();
+      } else if (key === 'n') {
+        e.preventDefault();
+        setNoteOpen(true);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -248,10 +258,30 @@ export function ExamRunner({
 
   const currentAnswer = session.answers[currentQuestion.id];
   const isFlagged = session.flaggedReview.includes(currentQuestion.id);
-  const currentNote = notes[currentQuestion.id] ?? '';
+  const sessionNotesMap = session.sessionNotes ?? notes;
+  const currentNote = sessionNotesMap[currentQuestion.id] ?? '';
+  const currentVocabWords = parseVocabNoteText(currentNote);
   const hasNote = Boolean(currentNote.trim());
   const isCheckedInTraining =
     session.mode === 'training' && session.checkedInTraining.includes(currentQuestion.id);
+
+  const handleSaveSessionNote = (questionId: string, note: string) => {
+    const trimmed = note.trim();
+    const nextNotes = { ...(sessionRef.current.sessionNotes ?? {}) };
+    if (trimmed) {
+      nextNotes[questionId] = trimmed;
+    } else {
+      delete nextNotes[questionId];
+    }
+    commitSession({ sessionNotes: nextNotes });
+    onSaveNote(questionId, trimmed);
+  };
+
+  const handleCaptureSelectedTerm = (term: string) => {
+    const existing = (sessionRef.current.sessionNotes ?? {})[currentQuestion.id] ?? '';
+    const res = appendTermToNote(existing, term);
+    handleSaveSessionNote(currentQuestion.id, res.nextNote);
+  };
 
   const trainingGrade = isCheckedInTraining
     ? gradeQuestion(currentQuestion, currentAnswer)
@@ -287,7 +317,7 @@ export function ExamRunner({
           questions={questions}
           answers={session.answers}
           flaggedReview={session.flaggedReview}
-          notes={notes}
+          notes={sessionNotesMap}
           mode={session.mode}
           highContrast={highContrast}
           onSelectQuestion={(index) => commitSession({ currentIndex: index, view: 'exam' })}
@@ -356,7 +386,9 @@ export function ExamRunner({
                         className="inline-flex items-center gap-1 rounded-md bg-blue-100 px-2 py-1 font-semibold text-blue-800 cursor-pointer"
                       >
                         <StickyNote className="h-3.5 w-3.5" />
-                        Có ghi chú
+                        {currentVocabWords.length > 0
+                          ? `Sổ từ (${currentVocabWords.length})`
+                          : 'Có ghi chú'}
                       </button>
                     )}
                   </div>
@@ -480,6 +512,7 @@ export function ExamRunner({
             totalQuestions={questions.length}
             isFlagged={isFlagged}
             hasNote={hasNote}
+            noteWordCount={currentVocabWords.length}
             isCheckedInTraining={isCheckedInTraining}
             fontSize={fontSize}
             highContrast={highContrast}
@@ -496,6 +529,11 @@ export function ExamRunner({
             onBack={handleBack}
             onNext={handleNext}
           />
+          <TextSelectionVocabBar
+            containerRef={splitContainerRef}
+            disabled={noteOpen || calcOpen || exitConfirmOpen}
+            onCaptureTerm={handleCaptureSelectedTerm}
+          />
         </>
       )}
 
@@ -511,7 +549,7 @@ export function ExamRunner({
         questionNumber={safeIndex + 1}
         initialNote={currentNote}
         highContrast={highContrast}
-        onSave={onSaveNote}
+        onSave={handleSaveSessionNote}
         onClose={() => setNoteOpen(false)}
       />
 

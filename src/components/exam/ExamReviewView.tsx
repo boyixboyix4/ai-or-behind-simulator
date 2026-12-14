@@ -18,6 +18,7 @@ import {
   getGoogleTranslateUrl,
   parseVocabNoteText,
 } from '../../engine/vocab';
+import { useQuestionSpeech } from '../../hooks/useSpeechSynthesis';
 import type {
   ExamAttemptResult,
   ExamDeck,
@@ -26,6 +27,7 @@ import type {
 } from '../../types/exam';
 import { buildAnswerDiff, formatMMSS, QUESTION_TYPE_LABELS } from './answerFormatters';
 import { QuestionRenderer } from './questions/QuestionRenderer';
+import { SpeechControlsBar } from './SpeechControlsBar';
 import { SplitExhibitPane } from './SplitExhibitPane';
 import { TextSelectionVocabBar } from './TextSelectionVocabBar';
 
@@ -113,6 +115,11 @@ export function ExamReviewView({
 
   const activePosInFilter = filteredIndices.indexOf(currentIndex);
   const currentItem = items[currentIndex] ?? null;
+  const questionSpeech = useQuestionSpeech(
+    currentItem?.q,
+    currentItem ? `review:${result.id}:${currentIndex}:${currentItem.q.id}` : 'review:empty',
+    Boolean(currentItem),
+  );
 
   const handlePrev = () => {
     if (activePosInFilter > 0) {
@@ -226,7 +233,10 @@ export function ExamReviewView({
           <div className="flex flex-wrap items-center gap-2.5 min-w-0">
             <button
               type="button"
-              onClick={onBackToReport}
+              onClick={() => {
+                questionSpeech.stop();
+                onBackToReport();
+              }}
               className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs sm:text-sm font-semibold cursor-pointer ${
                 highContrast
                   ? 'border-slate-600 bg-slate-800 text-slate-100 hover:bg-slate-700'
@@ -238,7 +248,10 @@ export function ExamReviewView({
             </button>
             <button
               type="button"
-              onClick={onBackToPortal}
+              onClick={() => {
+                questionSpeech.stop();
+                onBackToPortal();
+              }}
               className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium cursor-pointer ${
                 highContrast
                   ? 'border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -439,6 +452,25 @@ export function ExamReviewView({
                 )}
               </div>
             </div>
+
+            {/* Question TTS Controls Bar */}
+            {questionSpeech.supported && (
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <SpeechControlsBar
+                  supported={questionSpeech.supported}
+                  isSpeaking={questionSpeech.isSpeaking}
+                  rate={questionSpeech.rate}
+                  readOptions={questionSpeech.readOptions}
+                  autoRead={questionSpeech.autoRead}
+                  voiceName={questionSpeech.voiceName}
+                  highContrast={highContrast}
+                  onToggleSpeak={questionSpeech.toggleSpeak}
+                  onChangeRate={questionSpeech.setRate}
+                  onToggleReadOptions={questionSpeech.toggleReadOptions}
+                  onToggleAutoRead={questionSpeech.toggleAutoRead}
+                />
+              </div>
+            )}
 
             {/* Prompt & Instruction */}
             <div className="space-y-2">

@@ -4,6 +4,7 @@ import { getDomainTitle, getObjectiveInfo } from '../../data/syllabus';
 import { gradeExam, gradeQuestion, isQuestionComplete } from '../../engine/grader';
 import { createEmptyAnswer } from '../../engine/normalizer';
 import { appendTermToNote, parseVocabNoteText } from '../../engine/vocab';
+import { useQuestionSpeech } from '../../hooks/useSpeechSynthesis';
 import type {
   ActiveExamSession,
   ExamAttemptResult,
@@ -16,6 +17,7 @@ import { InformationBar } from './InformationBar';
 import { NavigationBar } from './NavigationBar';
 import { QuestionNotePopover } from './QuestionNotePopover';
 import { QuestionRenderer } from './questions/QuestionRenderer';
+import { SpeechControlsBar } from './SpeechControlsBar';
 import { SplitExhibitPane } from './SplitExhibitPane';
 import { TextSelectionVocabBar } from './TextSelectionVocabBar';
 
@@ -70,9 +72,20 @@ export function ExamRunner({
   const safeIndex = Math.min(Math.max(0, session.currentIndex), Math.max(0, questions.length - 1));
   const currentQuestion = questions[safeIndex];
 
+  const questionSpeech = useQuestionSpeech(
+    currentQuestion,
+    currentQuestion
+      ? `${session.sessionId}:${safeIndex}:${currentQuestion.id}`
+      : `${session.sessionId}:empty`,
+    session.view === 'exam' && Boolean(currentQuestion),
+  );
+  const speechStopRef = useRef(questionSpeech.stop);
+  speechStopRef.current = questionSpeech.stop;
+
   const triggerFinish = useCallback((targetSession: ActiveExamSession) => {
     if (finishedRef.current) return;
     finishedRef.current = true;
+    speechStopRef.current();
     const latestSession: ActiveExamSession = {
       ...targetSession,
       elapsedSeconds: clockRef.current.elapsedSeconds,
@@ -372,7 +385,7 @@ export function ExamRunner({
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2 text-xs">
+                  <div className="flex flex-wrap items-center justify-end gap-2 text-xs">
                     {isFlagged && (
                       <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 py-1 font-semibold text-amber-800">
                         <Flag className="h-3.5 w-3.5 fill-amber-500 text-amber-600" />
@@ -391,6 +404,19 @@ export function ExamRunner({
                           : 'Có ghi chú'}
                       </button>
                     )}
+                    <SpeechControlsBar
+                      supported={questionSpeech.supported}
+                      isSpeaking={questionSpeech.isSpeaking}
+                      rate={questionSpeech.rate}
+                      readOptions={questionSpeech.readOptions}
+                      autoRead={questionSpeech.autoRead}
+                      voiceName={questionSpeech.voiceName}
+                      highContrast={highContrast}
+                      onToggleSpeak={questionSpeech.toggleSpeak}
+                      onChangeRate={questionSpeech.setRate}
+                      onToggleReadOptions={questionSpeech.toggleReadOptions}
+                      onToggleAutoRead={questionSpeech.toggleAutoRead}
+                    />
                   </div>
                 </div>
 
@@ -582,6 +608,7 @@ export function ExamRunner({
               <button
                 type="button"
                 onClick={() => {
+                  questionSpeech.stop();
                   setExitConfirmOpen(false);
                   onExitWithoutFinish();
                 }}

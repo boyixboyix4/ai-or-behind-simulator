@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, AlertTriangle, Info, X, ChevronRight } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, Info, X } from 'lucide-react';
 import type {
   ActiveExamSession,
   ExamAttemptResult,
@@ -40,7 +40,7 @@ import { buildWeaknessRemediationPrompt } from './data/geminiPromptBuilder';
 import { ExamRunner } from './components/exam/ExamRunner';
 import { ExamReviewView } from './components/exam/ExamReviewView';
 import { ScoreReportView } from './components/exam/ScoreReportView';
-import { Sidebar } from './components/portal/Sidebar';
+import { PortalLayout } from './components/portal/PortalLayout';
 import { OverviewView } from './components/portal/OverviewView';
 import {
   DecksAndImportView,
@@ -499,7 +499,7 @@ export default function App() {
   const activeVocabCount = vocabBank.filter((v) => !v.mastered).length;
 
   return (
-    <div className="min-h-screen bg-[#F4F7FC] text-slate-900">
+    <div className="min-h-screen bg-light-surface text-light-on-surface font-body">
       {/* SCREEN: EXAM RUNNER */}
       {screen === 'exam' && activeSession && (
         <ExamRunner
@@ -561,131 +561,108 @@ export default function App() {
 
       {/* SCREEN: PORTAL SHELL */}
       {screen === 'portal' && (
-        <div className="max-w-[1440px] mx-auto p-3 sm:p-5 flex flex-col md:flex-row gap-5 items-start">
-          <Sidebar
-            activeTab={navTab}
-            onSelectTab={(tab) => setNavTab(tab)}
-            totalDecks={decks.length}
-            activeWrongCount={activeWrongCount}
-            activeVocabCount={activeVocabCount}
-            onExportBackup={handleExportBackup}
-            onImportBackupFile={handleImportBackupFile}
-          />
+        <PortalLayout
+          activeTab={navTab}
+          breadcrumbLabel={TAB_BREADCRUMB[navTab]}
+          onSelectTab={(tab) => setNavTab(tab)}
+          totalDecks={decks.length}
+          activeWrongCount={activeWrongCount}
+          activeVocabCount={activeVocabCount}
+          onExportBackup={handleExportBackup}
+          onImportBackupFile={handleImportBackupFile}
+        >
+          {navTab === 'overview' && (
+            <OverviewView
+              decks={decks}
+              attempts={attempts}
+              wrongBank={wrongBank}
+              activeSession={activeSession}
+              onResumeSession={() => {
+                if (activeSession) setScreen('exam');
+              }}
+              onDiscardSession={handleDiscardSession}
+              onOpenPreExam={(deck, mode) => handleOpenPreExam(deck, mode)}
+              onOpenAttemptReport={handleOpenAttemptReport}
+              onOpenAttemptOriginalReview={(attempt) =>
+                handleOpenAttemptOriginalReview(attempt, 0)
+              }
+              onNavigateTab={(tab) => setNavTab(tab)}
+              onQuickStartTrackMix={handleQuickStartTrackMix}
+            />
+          )}
 
-          <main className="flex-1 min-w-0 w-full space-y-4">
-            {/* Top Breadcrumb mimicking IIG LMS */}
-            <div className="flex items-center justify-between px-1">
-              <nav
-                className="flex items-center gap-1.5 text-xs text-slate-500"
-                aria-label="Breadcrumb"
-              >
-                <button
-                  type="button"
-                  onClick={() => setNavTab('overview')}
-                  className="hover:text-blue-600 font-medium cursor-pointer"
-                >
-                  Trang chủ
-                </button>
-                <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-                <span className="font-semibold text-slate-800">
-                  {TAB_BREADCRUMB[navTab]}
-                </span>
-              </nav>
-            </div>
+          {navTab === 'decks' && (
+            <DecksAndImportView
+              decks={decks}
+              attempts={attempts}
+              wrongBank={wrongBank}
+              activeSubTab={decksSubTab}
+              onChangeSubTab={setDecksSubTab}
+              promptPreset={promptPreset}
+              onOpenPreExam={(deck, mode) => handleOpenPreExam(deck, mode)}
+              onOpenInlineEditor={(deck) => setEditingDeck(deck)}
+              onDeleteDeck={handleDeleteDeck}
+              onImportDeck={handleImportDeck}
+              onNotify={notify}
+            />
+          )}
 
-            {navTab === 'overview' && (
-              <OverviewView
-                decks={decks}
-                attempts={attempts}
-                wrongBank={wrongBank}
-                activeSession={activeSession}
-                onResumeSession={() => {
-                  if (activeSession) setScreen('exam');
-                }}
-                onDiscardSession={handleDiscardSession}
-                onOpenPreExam={(deck, mode) => handleOpenPreExam(deck, mode)}
-                onOpenAttemptReport={handleOpenAttemptReport}
-                onOpenAttemptOriginalReview={(attempt) =>
-                  handleOpenAttemptOriginalReview(attempt, 0)
-                }
-                onNavigateTab={(tab) => setNavTab(tab)}
-                onQuickStartTrackMix={handleQuickStartTrackMix}
-              />
-            )}
+          {navTab === 'practice' && (
+            <PracticeRoomView
+              decks={decks}
+              wrongBank={wrongBank}
+              onLaunchCustomDeck={(deck, mode, label) =>
+                handleOpenPreExam(deck, mode, label)
+              }
+              onToggleWrongMastered={handleToggleWrongMastered}
+              onNavigateToPromptBuilder={() => {
+                setNavTab('decks');
+                setDecksSubTab('prompt');
+              }}
+              onNotify={notify}
+            />
+          )}
 
-            {navTab === 'decks' && (
-              <DecksAndImportView
-                decks={decks}
-                attempts={attempts}
-                wrongBank={wrongBank}
-                activeSubTab={decksSubTab}
-                onChangeSubTab={setDecksSubTab}
-                promptPreset={promptPreset}
-                onOpenPreExam={(deck, mode) => handleOpenPreExam(deck, mode)}
-                onOpenInlineEditor={(deck) => setEditingDeck(deck)}
-                onDeleteDeck={handleDeleteDeck}
-                onImportDeck={handleImportDeck}
-                onNotify={notify}
-              />
-            )}
+          {navTab === 'vocab' && (
+            <VocabBankView
+              vocabBank={vocabBank}
+              onAddVocab={handleAddVocab}
+              onUpdateVocab={handleUpdateVocab}
+              onToggleMastered={handleToggleVocabMastered}
+              onDeleteVocab={handleDeleteVocab}
+              onBulkImportMeanings={handleBulkImportVocab}
+              onNotify={notify}
+            />
+          )}
 
-            {navTab === 'practice' && (
-              <PracticeRoomView
-                decks={decks}
-                wrongBank={wrongBank}
-                onLaunchCustomDeck={(deck, mode, label) =>
-                  handleOpenPreExam(deck, mode, label)
-                }
-                onToggleWrongMastered={handleToggleWrongMastered}
-                onNavigateToPromptBuilder={() => {
-                  setNavTab('decks');
-                  setDecksSubTab('prompt');
-                }}
-                onNotify={notify}
-              />
-            )}
-
-            {navTab === 'vocab' && (
-              <VocabBankView
-                vocabBank={vocabBank}
-                onAddVocab={handleAddVocab}
-                onUpdateVocab={handleUpdateVocab}
-                onToggleMastered={handleToggleVocabMastered}
-                onDeleteVocab={handleDeleteVocab}
-                onBulkImportMeanings={handleBulkImportVocab}
-                onNotify={notify}
-              />
-            )}
-
-            {navTab === 'syllabus' && (
-              <SyllabusCoverageView
-                decks={decks}
-                attempts={attempts}
-                wrongBank={wrongBank}
-                onGeneratePromptForObjective={(track, domainId, objectiveId) => {
-                  setPromptPreset({
-                    track,
-                    domainIds: [domainId],
-                    objectiveIds: [objectiveId],
-                    nonce: Date.now(),
-                  });
-                  setNavTab('decks');
-                  setDecksSubTab('prompt');
-                }}
-                onGeneratePromptForDomain={(track, domainId, objectiveIds) => {
-                  setPromptPreset({
-                    track,
-                    domainIds: [domainId],
-                    objectiveIds,
-                    nonce: Date.now(),
-                  });
-                  setNavTab('decks');
-                  setDecksSubTab('prompt');
-                }}
-              />
-            )}
-          </main>
-        </div>
+          {navTab === 'syllabus' && (
+            <SyllabusCoverageView
+              decks={decks}
+              attempts={attempts}
+              wrongBank={wrongBank}
+              onGeneratePromptForObjective={(track, domainId, objectiveId) => {
+                setPromptPreset({
+                  track,
+                  domainIds: [domainId],
+                  objectiveIds: [objectiveId],
+                  nonce: Date.now(),
+                });
+                setNavTab('decks');
+                setDecksSubTab('prompt');
+              }}
+              onGeneratePromptForDomain={(track, domainId, objectiveIds) => {
+                setPromptPreset({
+                  track,
+                  domainIds: [domainId],
+                  objectiveIds,
+                  nonce: Date.now(),
+                });
+                setNavTab('decks');
+                setDecksSubTab('prompt');
+              }}
+            />
+          )}
+        </PortalLayout>
       )}
 
       {/* MODALS */}
@@ -714,10 +691,10 @@ export default function App() {
           {toasts.map((toast) => {
             const toneStyles =
               toast.tone === 'success'
-                ? 'bg-emerald-900 text-white border-emerald-700'
+                ? 'bg-on-success-container text-light-on-primary border-success/40'
                 : toast.tone === 'error'
-                  ? 'bg-rose-900 text-white border-rose-700'
-                  : 'bg-slate-900 text-white border-slate-700';
+                  ? 'bg-light-on-error-container text-light-on-error border-light-error/40'
+                  : 'bg-light-inverse-surface text-light-inverse-on-surface border-light-outline/30';
             const ToneIcon =
               toast.tone === 'success'
                 ? CheckCircle2
@@ -728,7 +705,7 @@ export default function App() {
             return (
               <div
                 key={toast.id}
-                className={`pointer-events-auto flex items-start gap-2.5 px-4 py-3 rounded-xl border shadow-lg text-xs font-medium ${toneStyles}`}
+                className={`pointer-events-auto flex items-start gap-2.5 px-4 py-3 rounded-qf-md border shadow-qf-modal font-label text-label-md ${toneStyles}`}
               >
                 <ToneIcon className="w-4 h-4 shrink-0 mt-0.5" />
                 <span className="flex-1 leading-relaxed">{toast.message}</span>

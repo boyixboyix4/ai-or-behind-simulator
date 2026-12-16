@@ -1,42 +1,495 @@
 @import "tailwindcss";
 
+/* ============================================================================
+ * QuizFlow / Stitch Design System Tokens (Tailwind CSS v4 @theme)
+ * Source: stitch-design/stitch_online_quiz_platform_ui/quizflow_design_system.md
+ * ============================================================================ */
+@theme {
+  /* Semantic Status Colors */
+  --color-success: #059669;
+  --color-on-success: #1C1C1C;
+  --color-success-container: #ECFDF5;
+  --color-on-success-container: #065F46;
+  --color-warning: #D97706;
+  --color-on-warning: #2A2A2A;
+  --color-warning-container: #FEF3C7;
+  --color-on-warning-container: #92400E;
+
+  /* Light Palette */
+  --color-light-primary: #004AC6;
+  --color-light-on-primary: #FFFFFF;
+  --color-light-primary-container: #2563EB;
+  --color-light-on-primary-container: #EEEFFF;
+  --color-light-secondary: #495C95;
+  --color-light-on-secondary: #FFFFFF;
+  --color-light-secondary-container: #EEF0FF;
+  --color-light-on-secondary-container: #394C84;
+  --color-light-tertiary: #943700;
+  --color-light-on-tertiary: #FFFFFF;
+  --color-light-tertiary-container: #BC4800;
+  --color-light-on-tertiary-container: #FFEDE6;
+  --color-light-error: #BA1A1A;
+  --color-light-on-error: #FFFFFF;
+  --color-light-error-container: #FFDAD6;
+  --color-light-on-error-container: #93000A;
+  --color-light-background: #FAF8FF;
+  --color-light-on-background: #191B23;
+  --color-light-surface: #FAF8FF;
+  --color-light-surface-dim: #D9D9E5;
+  --color-light-surface-bright: #FAF8FF;
+  --color-light-surface-container-lowest: #FFFFFF;
+  --color-light-surface-container-low: #F3F3FE;
+  --color-light-surface-container: #EDEDF9;
+  --color-light-surface-container-high: #E7E7F3;
+  --color-light-surface-container-highest: #E1E2ED;
+  --color-light-on-surface: #191B23;
+  --color-light-surface-variant: #DFE1F4;
+  --color-light-on-surface-variant: #434655;
+  --color-light-outline: #737686;
+  --color-light-outline-variant: #C3C6D7;
+  --color-light-inverse-surface: #2E3039;
+  --color-light-inverse-on-surface: #F0F0FB;
+  --color-light-inverse-primary: #B4C5FF;
+
+  /* Dark Palette */
+  --color-dark-primary: #B4C5FF;
+  --color-dark-on-primary: #002A78;
+  --color-dark-primary-container: #2563EB;
+  --color-dark-on-primary-container: #EEEFFF;
+  --color-dark-secondary: #B4C5FF;
+  --color-dark-on-secondary: #182D63;
+  --color-dark-secondary-container: #33467E;
+  --color-dark-on-secondary-container: #A4B6F5;
+  --color-dark-tertiary: #FFB596;
+  --color-dark-on-tertiary: #581E00;
+  --color-dark-tertiary-container: #BC4800;
+  --color-dark-on-tertiary-container: #FFEDE6;
+  --color-dark-error: #FFB4AB;
+  --color-dark-on-error: #690005;
+  --color-dark-error-container: #93000A;
+  --color-dark-on-error-container: #FFDAD6;
+  --color-dark-background: #11131B;
+  --color-dark-on-background: #E1E2ED;
+  --color-dark-surface: #11131B;
+  --color-dark-surface-dim: #11131B;
+  --color-dark-surface-bright: #373942;
+  --color-dark-surface-container-lowest: #0C0E16;
+  --color-dark-surface-container-low: #191B23;
+  --color-dark-surface-container: #1D1F27;
+  --color-dark-surface-container-high: #282A32;
+  --color-dark-surface-container-highest: #32343D;
+  --color-dark-on-surface: #E1E2ED;
+  --color-dark-surface-variant: #434655;
+  --color-dark-on-surface-variant: #C3C6D7;
+  --color-dark-outline: #8D90A0;
+  --color-dark-outline-variant: #434655;
+  --color-dark-inverse-surface: #E1E2ED;
+  --color-dark-inverse-on-surface: #2E3039;
+  --color-dark-inverse-primary: #0053DB;
+
+  /* Font Families (with crisp Vietnamese & offline system fallbacks) */
+  --font-sans: "Commissioner", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Roboto", "Helvetica Neue", sans-serif;
+  --font-display: "Red Hat Display", "Commissioner", "Segoe UI", system-ui, sans-serif;
+  --font-headline: "Red Hat Display", "Commissioner", "Segoe UI", system-ui, sans-serif;
+  --font-title: "Commissioner", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Commissioner", "Segoe UI", system-ui, sans-serif;
+  --font-label: "Commissioner", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Reddit Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Typography Scale */
+  --text-display-lg: 36px;
+  --text-display-lg--line-height: 44px;
+  --text-display-lg--letter-spacing: -0.5px;
+  --text-display-lg--font-weight: 700;
+
+  --text-display-lg-mobile: 28px;
+  --text-display-lg-mobile--line-height: 36px;
+  --text-display-lg-mobile--letter-spacing: -0.25px;
+  --text-display-lg-mobile--font-weight: 700;
+
+  --text-headline-lg: 28px;
+  --text-headline-lg--line-height: 34px;
+  --text-headline-lg--letter-spacing: -0.25px;
+  --text-headline-lg--font-weight: 700;
+
+  --text-headline-md: 22px;
+  --text-headline-md--line-height: 28px;
+  --text-headline-md--letter-spacing: -0.15px;
+  --text-headline-md--font-weight: 700;
+
+  --text-title-lg: 18px;
+  --text-title-lg--line-height: 26px;
+  --text-title-lg--letter-spacing: 0px;
+  --text-title-lg--font-weight: 600;
+
+  --text-title-md: 16px;
+  --text-title-md--line-height: 24px;
+  --text-title-md--letter-spacing: 0px;
+  --text-title-md--font-weight: 600;
+
+  --text-body-lg: 16px;
+  --text-body-lg--line-height: 24px;
+  --text-body-lg--letter-spacing: 0px;
+  --text-body-lg--font-weight: 400;
+
+  --text-body-md: 14px;
+  --text-body-md--line-height: 20px;
+  --text-body-md--letter-spacing: 0px;
+  --text-body-md--font-weight: 400;
+
+  --text-body-sm: 13px;
+  --text-body-sm--line-height: 18px;
+  --text-body-sm--letter-spacing: 0px;
+  --text-body-sm--font-weight: 400;
+
+  --text-label-lg: 14px;
+  --text-label-lg--line-height: 20px;
+  --text-label-lg--letter-spacing: 0px;
+  --text-label-lg--font-weight: 600;
+
+  --text-label-md: 12px;
+  --text-label-md--line-height: 16px;
+  --text-label-md--letter-spacing: 0.1px;
+  --text-label-md--font-weight: 600;
+
+  --text-label-sm: 11px;
+  --text-label-sm--line-height: 16px;
+  --text-label-sm--letter-spacing: 0.2px;
+  --text-label-sm--font-weight: 500;
+
+  --text-mono-md: 14px;
+  --text-mono-md--line-height: 20px;
+  --text-mono-md--letter-spacing: 0px;
+  --text-mono-md--font-weight: 600;
+
+  /* Spacing Scale (4px / 8px grid) */
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 16px;
+  --spacing-gutter-lg: 24px;
+  --spacing-gutter-xl: 32px;
+  --spacing-section: 40px;
+  --spacing-page-margin: 24px;
+
+  /* Border Radii (QuizFlow scale, non-destructive to existing subpage utilities) */
+  --radius-qf-sm: 6px;
+  --radius-qf: 8px;
+  --radius-qf-md: 12px;
+  --radius-qf-lg: 16px;
+  --radius-qf-xl: 20px;
+  --radius-control: 8px;
+  --radius-option: 12px;
+  --radius-card: 16px;
+  --radius-modal: 20px;
+
+  /* Elevation & Depth (Low-contrast outlines & ultra-subtle tonal depth) */
+  --shadow-qf-none: none;
+  --shadow-qf-xs: 0 1px 2px 0 rgb(25 27 35 / 0.04);
+  --shadow-qf-sm: 0 1px 3px 0 rgb(25 27 35 / 0.06), 0 1px 2px -1px rgb(25 27 35 / 0.04);
+  --shadow-qf-modal: 0 12px 28px -8px rgb(25 27 35 / 0.14), 0 4px 10px -4px rgb(25 27 35 / 0.06);
+
+  /* Motion Timing Functions */
+  --ease-state-change: ease-out;
+  --ease-surface-enter: cubic-bezier(0.2, 0, 0, 1);
+  --ease-surface-exit: cubic-bezier(0.3, 0, 1, 1);
+}
+
+/* ============================================================================
+ * Base Tokens & Global Typography / Surface Defaults
+ * ============================================================================ */
 @layer base {
   :root {
     color-scheme: light;
+    --qf-sidebar-width: 256px;
+    --qf-content-max-width: 1200px;
+    --qf-duration-state-change: 120ms;
+    --qf-duration-surface-enter: 200ms;
+    --qf-duration-surface-exit: 150ms;
   }
 
   html {
-    font-family:
-      "Inter",
-      "Segoe UI",
-      system-ui,
-      -apple-system,
-      BlinkMacSystemFont,
-      "Roboto",
-      "Helvetica Neue",
-      sans-serif;
-    background-color: #f4f7fc;
-    color: #0f172a;
+    font-family: var(--font-body);
+    background-color: var(--color-light-surface);
+    color: var(--color-light-on-surface);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   body {
     margin: 0;
     min-height: 100vh;
-    background-color: #f4f7fc;
-    color: #0f172a;
+    background-color: var(--color-light-surface);
+    color: var(--color-light-on-surface);
+    font-family: var(--font-body);
   }
 }
 
-/* Defensive form-control defaults (prevents transparent backgrounds, invisible carets, forced-dark inversion, and Vietnamese diacritic clipping) */
-:root {
-  color-scheme: light;
+/* Motion duration helpers matching Stitch tokens */
+.duration-state-change {
+  transition-duration: var(--qf-duration-state-change);
 }
 
+.duration-surface-enter {
+  transition-duration: var(--qf-duration-surface-enter);
+}
+
+.duration-surface-exit {
+  transition-duration: var(--qf-duration-surface-exit);
+}
+
+/* ============================================================================
+ * Canonical Stitch UI Primitives (Buttons, Surfaces, Badges, Controls)
+ * ============================================================================ */
+@layer components {
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border-radius: var(--radius-control);
+    border: 1px solid transparent;
+    background-color: var(--color-light-primary-container);
+    color: var(--color-light-on-primary);
+    font-family: var(--font-label);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 20px;
+    cursor: pointer;
+    transition:
+      background-color var(--qf-duration-state-change) ease-out,
+      border-color var(--qf-duration-state-change) ease-out,
+      color var(--qf-duration-state-change) ease-out,
+      box-shadow var(--qf-duration-state-change) ease-out;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background-color: var(--color-light-primary);
+  }
+
+  .btn-primary:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--color-light-surface-container-lowest),
+      0 0 0 4px var(--color-light-primary);
+  }
+
+  .btn-primary:disabled {
+    background-color: var(--color-light-surface-container-high);
+    color: var(--color-light-outline);
+    cursor: not-allowed;
+  }
+
+  .btn-outline {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--color-light-outline-variant);
+    background-color: var(--color-light-surface-container-lowest);
+    color: var(--color-light-on-surface);
+    font-family: var(--font-label);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 20px;
+    cursor: pointer;
+    transition:
+      background-color var(--qf-duration-state-change) ease-out,
+      border-color var(--qf-duration-state-change) ease-out,
+      color var(--qf-duration-state-change) ease-out,
+      box-shadow var(--qf-duration-state-change) ease-out;
+  }
+
+  .btn-outline:hover:not(:disabled) {
+    background-color: var(--color-light-surface-container-low);
+    border-color: var(--color-light-outline);
+  }
+
+  .btn-outline:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--color-light-surface-container-lowest),
+      0 0 0 4px var(--color-light-primary);
+  }
+
+  .btn-outline:disabled {
+    background-color: var(--color-light-surface-container-low);
+    border-color: var(--color-light-outline-variant);
+    color: var(--color-light-outline);
+    cursor: not-allowed;
+  }
+
+  .btn-outline-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--color-light-outline-variant);
+    background-color: var(--color-light-surface-container-lowest);
+    color: var(--color-light-primary);
+    font-family: var(--font-label);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 20px;
+    cursor: pointer;
+    transition:
+      background-color var(--qf-duration-state-change) ease-out,
+      border-color var(--qf-duration-state-change) ease-out,
+      color var(--qf-duration-state-change) ease-out,
+      box-shadow var(--qf-duration-state-change) ease-out;
+  }
+
+  .btn-outline-primary:hover:not(:disabled) {
+    background-color: var(--color-light-secondary-container);
+    border-color: var(--color-light-primary-container);
+  }
+
+  .btn-outline-primary:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--color-light-surface-container-lowest),
+      0 0 0 4px var(--color-light-primary);
+  }
+
+  .btn-sm {
+    padding: 7px 10px;
+    font-size: 12px;
+    line-height: 16px;
+    letter-spacing: 0.1px;
+  }
+
+  .btn-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--color-light-outline-variant);
+    background-color: var(--color-light-surface-container-lowest);
+    color: var(--color-light-on-surface-variant);
+    cursor: pointer;
+    transition:
+      background-color var(--qf-duration-state-change) ease-out,
+      border-color var(--qf-duration-state-change) ease-out,
+      color var(--qf-duration-state-change) ease-out;
+  }
+
+  .btn-icon:hover:not(:disabled) {
+    background-color: var(--color-light-surface-container-low);
+    color: var(--color-light-on-surface);
+  }
+
+  .btn-icon:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--color-light-surface-container-lowest),
+      0 0 0 4px var(--color-light-primary);
+  }
+
+  .qf-card {
+    background-color: var(--color-light-surface-container-lowest);
+    border: 1px solid var(--color-light-outline-variant);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-qf-xs);
+  }
+
+  .qf-card-option {
+    background-color: var(--color-light-surface-container-lowest);
+    border: 1px solid var(--color-light-outline-variant);
+    border-radius: var(--radius-option);
+    transition:
+      background-color var(--qf-duration-state-change) ease-out,
+      border-color var(--qf-duration-state-change) ease-out;
+  }
+
+  .qf-card-option:hover {
+    background-color: var(--color-light-surface-container-low);
+  }
+
+  .qf-card-option-selected {
+    background-color: var(--color-light-secondary-container);
+    border: 2px solid var(--color-light-primary-container);
+    border-radius: var(--radius-option);
+  }
+
+  .qf-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 9999px;
+    font-family: var(--font-label);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 16px;
+    letter-spacing: 0.1px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .qf-badge-neutral {
+    background-color: var(--color-light-surface-container);
+    color: var(--color-light-on-surface-variant);
+  }
+
+  .qf-badge-primary {
+    background-color: var(--color-light-secondary-container);
+    color: var(--color-light-primary);
+  }
+
+  .qf-badge-success {
+    background-color: var(--color-success-container);
+    color: var(--color-on-success-container);
+  }
+
+  .qf-badge-warning {
+    background-color: var(--color-warning-container);
+    color: var(--color-on-warning-container);
+  }
+
+  .qf-badge-error {
+    background-color: var(--color-light-error-container);
+    color: var(--color-light-on-error-container);
+  }
+
+  .qf-badge-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 9999px;
+  }
+
+  .qf-input {
+    border-radius: var(--radius-control);
+    border: 1px solid var(--color-light-outline-variant);
+    background-color: var(--color-light-surface-container-lowest);
+    color: var(--color-light-on-surface);
+    font-family: var(--font-body);
+    font-size: 14px;
+    line-height: 1.5;
+    transition:
+      border-color var(--qf-duration-state-change) ease-out,
+      box-shadow var(--qf-duration-state-change) ease-out;
+  }
+
+  .qf-input:focus {
+    outline: none;
+    border-color: var(--color-light-primary-container);
+    box-shadow: 0 0 0 2px rgb(37 99 235 / 0.18);
+  }
+}
+
+/* ============================================================================
+ * Defensive Form-Control Defaults
+ * Prevents Tailwind v4 transparent resets, invisible carets, forced-dark
+ * inversion, and Vietnamese diacritic clipping on all inputs/selects/textareas.
+ * ============================================================================ */
 input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not(.dark-control),
 textarea:not(.dark-control),
 select:not(.dark-control) {
   background-color: #ffffff;
-  color: #0f172a;
+  color: #191b23;
   caret-color: #2563eb;
   opacity: 1;
   line-height: 1.5;
@@ -45,29 +498,29 @@ select:not(.dark-control) {
 input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):disabled,
 textarea:disabled,
 select:disabled {
-  background-color: #f1f5f9;
-  color: #64748b;
+  background-color: #f3f3fe;
+  color: #737686;
   opacity: 1;
 }
 
 .dark-control {
-  background-color: #0f172a;
-  color: #f8fafc;
-  caret-color: #60a5fa;
+  background-color: #11131b;
+  color: #e1e2ed;
+  caret-color: #b4c5ff;
   opacity: 1;
   line-height: 1.5;
 }
 
 input::placeholder,
 textarea::placeholder {
-  color: #94a3b8;
+  color: #737686;
   opacity: 1;
 }
 
 input::selection,
 textarea::selection {
-  background-color: #bfdbfe;
-  color: #0f172a;
+  background-color: #dbeafe;
+  color: #191b23;
 }
 
 .dark-control::selection {
@@ -77,12 +530,12 @@ textarea::selection {
 
 select option {
   background-color: #ffffff;
-  color: #0f172a;
+  color: #191b23;
 }
 
 .dark-control option {
-  background-color: #0f172a;
-  color: #f8fafc;
+  background-color: #11131b;
+  color: #e1e2ed;
 }
 
 /* Remove native number spinner arrows so short numeric boxes never clip digits */
@@ -101,10 +554,10 @@ input[type="number"] {
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle custom scrollbars */
+/* Subtle tonal scrollbars matching QuizFlow outline-variant */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #cbd5e1 transparent;
+  scrollbar-color: #c3c6d7 transparent;
 }
 
 *::-webkit-scrollbar {
@@ -117,10 +570,10 @@ input[type="number"] {
 }
 
 *::-webkit-scrollbar-thumb {
-  background-color: #cbd5e1;
+  background-color: #c3c6d7;
   border-radius: 9999px;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background-color: #94a3b8;
+  background-color: #737686;
 }
